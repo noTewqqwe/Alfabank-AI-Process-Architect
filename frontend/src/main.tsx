@@ -49,7 +49,11 @@ function App(){
      if(result.source==='ollama'){
        setAiRecommendations(current=>({...current,[stepId]:result.recommendation}));
      }else{
-       const message=result.message.includes('не вызывается')?
+       const message=result.failure_reason==='human_control'?
+         'LLM не описала обязательную проверку человеком. Вариант не применён — можно повторить запрос или выбрать «По правилам».':
+         result.failure_reason==='time_assumption'?
+         'LLM не смогла обосновать изменение времени. Вариант не применён — можно повторить запрос или выбрать «По правилам».':
+         result.message.includes('не вызывается')?
          'Этап уже работает стабильно. Отдельный вариант LLM не нужен — можно использовать рекомендацию по правилам.':
          result.message.includes('занята')?'LLM сейчас занята. Попробуйте ещё раз немного позже.':
          result.message.includes('120 секунд')?'Не удалось дождаться ответа. Повторите запрос или выберите вариант по правилам.':

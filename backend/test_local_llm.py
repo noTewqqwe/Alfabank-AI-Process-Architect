@@ -176,3 +176,89 @@ def test_ai_route_validates_process_and_step(monkeypatch):
     assert client.post('/api/processes/analyze-ai', json={'process': P, 'step_id': 'missing'}).status_code == 422
     assert client.post('/api/processes/analyze-ai', json={'process': {}, 'step_id': 's1'}).status_code == 422
     assert client.post('/api/processes/analyze-ai', json={'process': P}).status_code == 422
+
+
+def test_short_control_is_corrected_once_with_shared_time_budget(monkeypatch):
+    from types import SimpleNamespace
+    clock = {'now': 0}
+    calls = []
+    monkeypatch.setattr(local_llm, 'time', SimpleNamespace(monotonic=lambda: clock['now']))
+    def chat(model, process, step, schema, correction, timeout_seconds):
+        calls.append((correction, timeout_seconds))
+        clock['now'] += 35
+        return answer(human_control='Специалист' if len(calls) == 1 else
+                      'Специалист сверяет извлечённые поля с оригиналами документов и подтверждает результат.')
+    monkeypatch.setattr(local_llm, '_chat', chat)
+    result = local_llm.refine(P, 's2')
+    assert result['source'] == 'ollama'
+    assert len(calls) == 2
+    assert calls[0] == (None, 120)
+    assert 'human_control' in calls[1][0]
+    assert calls[1][1] == 85
+    assert len(result['recommendation']['proposal']['human_control']) > 24
+
+
+def test_repeated_bad_control_stops_after_two_attempts_without_caching(monkeypatch):
+    calls = []
+    def chat(*args): calls.append(args); return answer(human_control='Специалист')
+    monkeypatch.setattr(local_llm, '_chat', chat)
+    result = local_llm.refine(P, 's2')
+    assert len(calls) == 2
+    assert result['source'] == 'rules'
+    assert result['failure_reason'] == 'human_control'
+    assert not local_llm._cache
+
+
+def test_long_role_name_alone_does_not_replace_a_review_procedure(monkeypatch):
+    process = deepcopy(P)
+    process['steps'][1]['role'] = 'Специалист центра документационного контроля'
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(human_control=process['steps'][1]['role']))
+    result = local_llm.refine(process, 's2')
+    assert result['source'] == 'rules' and result['failure_reason'] == 'human_control'
+
+
+def test_repair_does_not_get_a_new_deadline(monkeypatch):
+    from types import SimpleNamespace
+    clock = {'now': 0}
+    calls = []
+    monkeypatch.setattr(local_llm, 'time', SimpleNamespace(monotonic=lambda: clock['now']))
+    def chat(*args):
+        calls.append(args)
+        clock['now'] = 121
+        return answer(human_control='Специалист')
+    monkeypatch.setattr(local_llm, '_chat', chat)
+    result = local_llm.refine(P, 's2')
+    assert len(calls) == 1
+    assert result['source'] == 'rules' and '120 секунд' in result['message']
+
+
+def test_classic_ml_needs_explicit_training_data_context():
+    assert 'classic_ml' not in local_llm.response_schema(P['steps'][1], P)['properties']['technology']['enum']
+    process = deepcopy(P)
+    process['description'] = 'Есть размеченная история проверок и набор данных для обучения.'
+    assert 'classic_ml' in local_llm.response_schema(process['steps'][1], process)['properties']['technology']['enum']
+
+
+def test_document_work_duration_does_not_explain_a_shorter_queue(monkeypatch):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(waiting_min=20,
+        waiting_assumption='Проверка полноты и содержания документов занимает 20 минут.',
+        human_control='Специалист сверяет документы с оригиналами и подтверждает результат.'))
+    result = local_llm.refine(P, 's2')
+    assert result['source'] == 'rules'
+    assert result['failure_reason'] == 'time_assumption'
+
+
+def test_repair_can_drop_unjustified_waiting_change_without_losing_processing_estimate(monkeypatch):
+    calls = []
+    def chat(*args):
+        calls.append(args)
+        return answer(processing_min=12, processing_assumption='Меньше переноса полей; оставлено время на сверку.',
+                      waiting_min=20 if len(calls) == 1 else None,
+                      waiting_assumption='Проверка документов занимает 20 минут.' if len(calls) == 1 else '',
+                      human_control='Специалист сверяет документы с оригиналами и подтверждает результат.')
+    monkeypatch.setattr(local_llm, '_chat', chat)
+    result = local_llm.refine(P, 's2')
+    assert result['source'] == 'ollama' and len(calls) == 2
+    assert result['recommendation']['proposal']['processing_min'] == 12
+    assert 'waiting_min' not in result['recommendation']['proposal']
+    assert 'waiting_min' in calls[1][4]
