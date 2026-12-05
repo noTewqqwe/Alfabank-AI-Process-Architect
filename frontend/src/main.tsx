@@ -1,14 +1,28 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Upload, Layers, RotateCcw, Check, X, FileJson, Download} from 'lucide-react';
+import {Upload, Layers, RotateCcw, Check, X, FileJson, Download, Timer, Clock3, CircleAlert} from 'lucide-react';
 import {api, ApiError} from './api';
-import type {Analysis, Comparison, FieldError, Override, Scenario, Technology} from './types';
+import type {Analysis, Comparison, FieldError, Override, Scenario, Step, Technology} from './types';
 import './style.css';
 
 const fmt=(n:number|null, digits=2)=>n===null?'не определено':new Intl.NumberFormat('ru-RU',{maximumFractionDigits:digits}).format(n);
 const technologies:Record<Technology,string>={manual:'Ручная операция',rules_api:'Правила и API',rpa:'RPA',classic_ml:'Классическое ML',ocr_llm_human_review:'OCR / LLM с проверкой',llm_assistant:'LLM-помощник',template_automation:'Автоматизация по шаблону',none:'Оставить как есть'};
 const policies={allow:'Можно автоматизировать',human_review:'Нужен контроль человека',manual_only:'Только вручную'};
 const empty=(id:string):Scenario=>({scenario_id:'draft',process_id:id,name:'Сценарий аналитика',step_overrides:[]});
+
+function timeChanged(before: Step, after: Step) {
+  return before.processing_min !== after.processing_min || before.waiting_min !== after.waiting_min;
+}
+
+function ComparedTime({before, after, label}: {before: number; after: number; label: string}) {
+  const difference = after - before;
+  const direction = difference < 0 ? 'reduced' : difference > 0 ? 'increased' : '';
+  return <span className={'compared-time ' + direction}>
+    <span className="compared-time-label">{label}</span>
+    <strong>{fmt(after)}</strong>
+    <small>{difference === 0 ? 'без изменений' : `${difference > 0 ? '+' : '−'}${fmt(Math.abs(difference), 6)} мин`}</small>
+  </span>;
+}
 
 function App(){
  const [examples,setExamples]=useState<{process_id:string;name:string}[]>([]),[analysis,setAnalysis]=useState<Analysis|null>(null),[scenario,setScenario]=useState<Scenario|null>(null),[comparison,setComparison]=useState<Comparison|null>(null),[errors,setErrors]=useState<FieldError[]>([]),[busy,setBusy]=useState(false),[selected,setSelected]=useState<string|null>(null),[view,setView]=useState<'analysis'|'compare'>('analysis'),[dirty,setDirty]=useState(false);
@@ -52,7 +66,16 @@ function App(){
           <nav className="steps-panel" aria-label="Последовательность этапов"><div className="steps-heading"><h3>Этапы процесса</h3><span>Работа / ожидание, мин</span></div><ol className="steps">{p.steps.map((s,i)=><li key={s.step_id}><button className={'step-button'+(selected===s.step_id?' selected':'')} aria-current={selected===s.step_id?'step':undefined} onClick={()=>setSelected(s.step_id)}><span className="step-index">{i+1}</span><span className="step-body"><strong>{s.name}</strong><span className="step-role">{s.role}</span><span className="step-times"><span>{fmt(s.processing_min)} / {fmt(s.waiting_min)} мин</span>{scenario.step_overrides.some(o=>o.step_id===s.step_id)&&<span className="edited-mark">В сценарии</span>}</span><span className="step-policy">{policies[s.automation_policy]}</span></span></button></li>)}</ol></nav>
           {step&&rec&&<div className="step-detail">
             <div className="detail-title"><div><p className="metadata">Этап {p.steps.indexOf(step)+1} · {step.step_id}</p><h3>{step.name}</h3></div><span className="policy-label">{policies[step.automation_policy]}</span></div>
-            <section className="observation"><h4>Что видно из данных</h4><p>{rec.signal}</p></section>
+            <section className="observation" aria-label="Исходные данные этапа">
+              <div className="observation-heading"><h4>Что видно из данных</h4><span>Исходные данные · As-Is</span></div>
+              <dl className="observation-metrics">
+                <div><dt><Timer size={16}/> Активная работа</dt><dd>{fmt(step.processing_min)}<span>мин / экземпляр</span></dd></div>
+                <div><dt><Clock3 size={16}/> Ожидание</dt><dd>{fmt(step.waiting_min)}<span>мин / экземпляр</span></dd></div>
+                <div><dt><CircleAlert size={16}/> Частота ошибок</dt><dd className={step.error_rate===undefined?'not-provided':''}>{step.error_rate===undefined?'Не указана':`${fmt(step.error_rate*100)} %`}<span>{step.error_rate===undefined?'нет данных в файле':'диагностический показатель'}</span></dd></div>
+              </dl>
+              <dl className="observation-context"><div><dt>Исполнитель</dt><dd>{step.role}</dd></div>{step.description&&<div><dt>Контекст</dt><dd>{step.description}</dd></div>}</dl>
+              <details className="analysis-signal"><summary>Полный сигнал анализа</summary><p>{rec.signal}</p></details>
+            </section>
             <section className="recommendation"><div className="recommendation-heading"><div><h4>Рекомендация</h4><h3>{technologies[rec.technology]}</h3></div><button className="button secondary" disabled={busy} onClick={()=>patch(step.step_id,rec.proposal)}>{override?'Применить заново':'Применить'}</button></div><p>{rec.rationale}</p><dl className="reasoning"><div><dt>Ограничение</dt><dd>{rec.limitation}</dd></div><div><dt>Гипотеза эффекта</dt><dd>{rec.effect_hypothesis}</dd></div></dl></section>
             <fieldset className="editor" disabled={busy}><legend>Ваши допущения To-Be</legend><p className="editor-caption">{override?'Изменения добавлены в сценарий. Пересчитайте, чтобы оценить эффект.':'Параметры пока не менялись. Примените рекомендацию или задайте изменения вручную.'}</p>
               <div className="editor-grid"><label>Технология<select value={override?.technology??'none'} onChange={e=>patch(step.step_id,{technology:e.target.value as Technology})}>{Object.entries(technologies).filter(([k])=>step.automation_policy!=='manual_only'||['manual','none'].includes(k)).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>Обоснование выбора<textarea value={override?.rationale??''} placeholder="Почему это решение подходит этапу" onChange={e=>patch(step.step_id,{rationale:e.target.value})}/></label></div>
@@ -65,11 +88,22 @@ function App(){
           <div className="comparison-heading"><div><h3>As-Is и To-Be</h3><p>Те же этапы и ответственные, новые параметры.</p></div><div className="scenario-files"><button className="button secondary" disabled={busy} onClick={()=>scenarioFile.current?.click()}><Upload size={16}/> Загрузить сценарий</button>{p.process_id==='P001'&&<button className="text-button" disabled={busy} onClick={async()=>{setBusy(true);try{await compare(await api.sampleScenario())}catch(e){showError(e)}finally{setBusy(false)}}}><FileJson size={16}/> Пример P001</button>}</div></div>
           {comparison?<>
             <p className={'result-status'+(dirty?' stale':'')} role="status">{dirty?'Предыдущий успешный расчёт. Параметры изменены или отклонены — нажмите «Пересчитать».':'Расчёт соответствует текущему сценарию.'}</p>
-            <div className="table-scroll"><table className="step-comparison"><caption>Время этапов, минуты на экземпляр</caption><thead><tr><th scope="col">Этап</th><th scope="col">As-Is<small>работа / ожидание</small></th><th scope="col">To-Be<small>работа / ожидание</small></th><th scope="col">Решение To-Be</th></tr></thead><tbody>{comparison.as_is.steps.map((s,i)=><tr key={s.step_id}><td><button className="table-link" onClick={()=>{setSelected(s.step_id);setView('analysis')}}>{i+1}. {s.name}</button><small>{s.role}</small></td><td className="number">{fmt(s.processing_min)} / {fmt(s.waiting_min)}</td><td className="number">{fmt(comparison.to_be.steps[i].processing_min)} / {fmt(comparison.to_be.steps[i].waiting_min)}</td><td>{technologies[comparison.to_be.steps[i].technology??'none']}<small>{comparison.to_be.steps[i].rationale}</small></td></tr>)}</tbody></table></div>
+            <div className="comparison-legend" aria-label="Обозначения изменений"><span className="legend-reduced">Значение снизилось</span><span className="legend-increased">Значение выросло</span><span className="legend-solution">Решение в сценарии</span></div>
+            <div className="table-scroll"><table className="step-comparison"><caption>Время этапов, минуты на экземпляр. Разница у значений To-Be рассчитана относительно As-Is.</caption><thead><tr><th scope="col">Этап</th><th scope="col">As-Is<small>работа / ожидание</small></th><th scope="col">To-Be<small>изменения к As-Is</small></th><th scope="col">Решение To-Be</th></tr></thead><tbody>{comparison.as_is.steps.map((s,i)=>{
+              const after=comparison.to_be.steps[i];
+              const changed=timeChanged(s,after);
+              const assigned=after.technology!==undefined&&after.technology!=='none';
+              return <tr key={s.step_id} className={changed?'changed-step':''}>
+                <td><button className="table-link" onClick={()=>{setSelected(s.step_id);setView('analysis')}}>{i+1}. {s.name}</button><small>{s.role}</small><span className={'step-change-label'+(changed?' has-changes':'')}>{changed?'Изменено время':assigned?'Решение в сценарии':'Без изменений'}</span></td>
+                <td className="number as-is-time">{fmt(s.processing_min)} / {fmt(s.waiting_min)}</td>
+                <td><div className="compared-times"><ComparedTime before={s.processing_min} after={after.processing_min} label="Работа"/><ComparedTime before={s.waiting_min} after={after.waiting_min} label="Ожидание"/></div></td>
+                <td className={assigned?'solution-assigned':''}>{assigned&&<span className="solution-label">Выбрано в сценарии</span>}{technologies[after.technology??'none']}<small>{after.rationale}</small></td>
+              </tr>;
+            })}</tbody></table></div>
             <div className="comparison-kpi-heading"><h3>Показатели при единых условиях</h3><p>{fmt(comparison.comparison_context.monthly_volume)} экз./мес. · {fmt(comparison.comparison_context.hourly_cost_rub)} ₽/ч</p></div>
             <div className="table-scroll"><table className="results-table"><thead><tr><th scope="col">Показатель</th><th scope="col">Было</th><th scope="col">Стало</th><th scope="col">Разница<small>было − стало</small></th></tr></thead><tbody>{([
               ['active_minutes','Активная работа, мин/экз.'],['waiting_minutes','Ожидание, мин/экз.'],['cycle_minutes','Полный цикл, мин/экз.'],['monthly_labor_hours','Трудозатраты, ч/мес.'],['monthly_labor_cost_rub','Стоимость труда, ₽/мес.'],
-            ] as const).map(([k,label])=>{const delta=comparison.as_is.kpi[k]-comparison.to_be.kpi[k];return <tr key={k}><th scope="row">{label}</th><td className="number">{fmt(comparison.as_is.kpi[k])}</td><td className="number">{fmt(comparison.to_be.kpi[k])}</td><td className={'number '+(delta<0?'negative':delta>0?'positive':'')}>{fmt(delta)}</td></tr>})}</tbody></table></div>
+            ] as const).map(([k,label])=>{const delta=comparison.as_is.kpi[k]-comparison.to_be.kpi[k];const direction=delta>0?'reduced':delta<0?'increased':'';return <tr key={k} className={delta!==0?'changed-kpi':''}><th scope="row">{label}</th><td className="number">{fmt(comparison.as_is.kpi[k])}</td><td className={'number changed-value '+direction}>{fmt(comparison.to_be.kpi[k])}</td><td className={'number '+(delta<0?'negative':delta>0?'positive':'')}>{fmt(delta)}</td></tr>})}</tbody></table></div>
             <div className="effect-summary"><div className="saving"><h4>Условная валовая экономия трудозатрат, ₽/мес.</h4><strong className={comparison.delta.gross_labor_saving_rub_per_month<0?'negative':''}>{fmt(comparison.delta.gross_labor_saving_rub_per_month)}</strong></div><dl className="reductions">{([
               ['Сокращение активного времени',comparison.delta.active_reduction_percent],['Сокращение цикла',comparison.delta.cycle_reduction_percent],
             ] as const).map(([label,value])=><div key={label}><dt>{label}</dt><dd className={value!==null&&value<0?'negative':''}>{fmt(value)}{value!==null?' %':''}</dd></div>)}</dl></div>
