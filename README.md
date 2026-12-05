@@ -4,50 +4,258 @@
 редактируемый To-Be → детерминированное сравнение. Hack iN Home 2026.
 Учебный прототип команды, не продукт банка. Данные синтетические.
 
-## Запуск
+## Требования
 
-Требования: Python 3.11+ и Node.js 22+. Команды выполняются из корня репозитория.
-Внешние API, ключи и база данных не нужны. Интернет требуется только для установки зависимостей.
+- Python 3.11 или новее; в примерах установки используется Python 3.12.
+- Node.js 22 или новее и npm, который входит в установку Node.js.
+- Git для клонирования репозитория.
 
-Windows PowerShell, подготовка:
+Внешние API, ключи и база данных не нужны. Интернет нужен для скачивания проекта
+и установки зависимостей. После установки приложение работает локально.
+Каталоги `.venv`, `frontend/node_modules` и `frontend/dist` не входят в Git:
+на каждом компьютере окружение и сборка создаются заново.
+
+## Windows: установка и запуск
+
+### 1. Установить инструменты
+
+Установите [Python 3.12](https://www.python.org/downloads/),
+[Node.js](https://nodejs.org/en/download) и [Git for Windows](https://git-scm.com/downloads/win).
+В установщике Python включите добавление Python в PATH и установку Python Launcher,
+а в установщике Node.js оставьте установку npm. После установки откройте новое окно PowerShell.
+
+Проверьте доступность инструментов:
+
 ```powershell
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+py -3.12 --version
+node --version
+npm.cmd --version
+git --version
+```
+
+Если используется другая подходящая версия Python, замените `py -3.12`
+на команду её запуска, например `py -3.13`. Далее используется интерпретатор из `.venv`.
+
+### 2. Скачать проект
+
+В PowerShell перейдите в каталог, где хотите разместить проект, и выполните:
+
+```powershell
+git clone https://github.com/noTewqqwe/Alfabank-AI-Process-Architect.git
+cd Alfabank-AI-Process-Architect
+```
+
+Дальнейшие команды выполняются из корня этого каталога, если не указан переход в `frontend`.
+
+### 3. Подготовить сервер
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+```
+
+Активировать окружение отдельной командой не требуется.
+
+### 4. Установить и собрать интерфейс
+
+```powershell
 cd frontend
-npm ci
+npm.cmd ci
+npm.cmd run build
 cd ..
 ```
 
-Терминал 1 — сервер:
+### 5. Запустить приложение
+
 ```powershell
-.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Терминал 2 — интерфейс:
+Оставьте терминал открытым и перейдите на **http://127.0.0.1:8000**.
+Готовый интерфейс и API обслуживает один сервер. Остановка — `Ctrl+C` в терминале.
+
+Для следующих запусков из корня проекта достаточно:
+
 ```powershell
+.\start.cmd
+```
+
+Этот файл использует ранее установленное окружение и готовую сборку.
+Повторять установку нужно при изменении зависимостей, а сборку — после изменений интерфейса.
+
+## macOS: подробная установка и запуск
+
+### 1. Открыть Terminal и установить инструменты
+
+Откройте приложение **Terminal** через Spotlight (`⌘+Пробел`, затем `Terminal`).
+Нужны Python, Node.js с npm и Git. Установить их можно через Homebrew либо официальные установщики.
+
+**Вариант с Homebrew.** Если команда `brew --version` не найдена, сначала установите
+[Homebrew по официальной инструкции](https://brew.sh/). В конце установки выполните
+команды из раздела `Next steps`, показанные установщиком: они добавляют Homebrew в PATH.
+Если установщик запросит Command Line Tools, завершите их установку.
+
+После этого выполните:
+
+```bash
+brew install python@3.12 node@22 git
+export PATH="$(brew --prefix node@22)/bin:$PATH"
+```
+
+Путь к Homebrew определяется командой `brew --prefix`: прописывать вручную
+`/opt/homebrew` для Apple Silicon или `/usr/local` для Intel не требуется.
+Версионный пакет `node@22` требует добавления своего `bin` в PATH.
+Команда `export` действует в текущем терминале; повторяйте её в новых терминалах,
+где нужны npm-команды, либо добавьте эту строку в `~/.zprofile`, если используете стандартный zsh.
+
+Источники команд установки: [Python 3.12](https://formulae.brew.sh/formula/python@3.12)
+и [Node.js 22](https://formulae.brew.sh/formula/node@22).
+
+**Вариант без Homebrew.** Установите Python 3.12 с [python.org](https://www.python.org/downloads/macos/)
+и Node.js 22 или новее с [nodejs.org](https://nodejs.org/en/download), выбрав установщик для своего Mac.
+Для Git выполните `git --version`; если macOS предложит установить Command Line Tools, согласитесь
+и дождитесь завершения установки. После установки инструментов откройте новое окно Terminal.
+
+Проверьте версии:
+
+```bash
+python3.12 --version
+node --version
+npm --version
+git --version
+```
+
+Если вместо Python 3.12 установлен другой Python версии 3.11+, замените
+`python3.12` в следующем шаге на соответствующую команду.
+
+### 2. Клонировать репозиторий
+
+Выберите рабочую папку. Например, чтобы разместить проект в `~/Projects`:
+
+```bash
+mkdir -p ~/Projects
+cd ~/Projects
+git clone https://github.com/noTewqqwe/Alfabank-AI-Process-Architect.git
+cd Alfabank-AI-Process-Architect
+```
+
+Если проект уже скачан, перейдите в его корневую папку и не повторяйте клонирование.
+Не копируйте `.venv` с Windows или другого Mac — создайте окружение на текущем компьютере.
+
+### 3. Создать Python-окружение и установить зависимости
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r backend/requirements.txt
+```
+
+Все Python-команды далее используют `.venv/bin/python`, поэтому `source .venv/bin/activate`
+не обязателен. Устанавливать зависимости через `sudo pip` не нужно.
+
+### 4. Установить зависимости интерфейса и собрать его
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+```
+
+После успешной сборки появится `frontend/dist`. Перед запуском сервера вернитесь
+в корень проекта: там находятся каталоги `backend`, `frontend` и `data`.
+
+### 5. Запустить сервер и открыть приложение
+
+```bash
+.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Дождитесь сообщения `Uvicorn running on http://127.0.0.1:8000` и откройте
+**http://127.0.0.1:8000** в браузере. Терминал должен оставаться открытым:
+он выполняет сервер приложения. Остановка — `Ctrl+C`.
+
+### 6. Повторный запуск
+
+Откройте Terminal, перейдите в скачанный проект и запустите сервер:
+
+```bash
+cd ~/Projects/Alfabank-AI-Process-Architect
+.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Если при клонировании была выбрана другая папка, используйте её путь.
+Повторять установку и сборку при каждом запуске не требуется.
+
+## Режим разработки: два терминала
+
+Для разработки интерфейса с автоматическим обновлением страницы запускайте FastAPI и Vite отдельно.
+Оба терминала сначала должны находиться в корне проекта.
+
+**Windows — терминал 1:**
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+**Windows — терминал 2:**
+
+```powershell
+cd frontend
+npm.cmd run dev
+```
+
+**macOS — терминал 1:**
+
+```bash
+.venv/bin/python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+**macOS — терминал 2:**
+
+```bash
 cd frontend
 npm run dev
 ```
 
-Открыть **http://127.0.0.1:5173**. Vite проксирует `/api` на порт 8000.
-На macOS/Linux используйте `.venv/bin/python` вместо `.venv\Scripts\python.exe`.
+Открывайте адрес Vite, обычно **http://127.0.0.1:5173**. Если порт занят,
+Vite напечатает другой адрес — используйте его. Vite проксирует `/api` на порт 8000.
+Для просмотра изменений исходников интерфейса в этом режиме используйте адрес Vite.
+Остановка каждого сервера — `Ctrl+C` в соответствующем терминале.
 
-Один сервер для готовой сборки:
-```powershell
-cd frontend
-npm run build
-cd ..
-.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
-```
-После сборки открыть **http://127.0.0.1:8000**. Запускать FastAPI после сборки:
-при старте он обнаруживает `frontend/dist` и раздаёт интерфейс.
-Для подготовленного окружения и сборки можно запустить `./start.ps1` из корня проекта.
+## Возможные ошибки запуска
 
-В текущей рабочей папке подготовлены `.venv` и переносимый Node в `.tools/node-v22.16.0-win-x64`.
-Если Node отсутствует в PATH, перед npm-командами:
+| Ошибка | Что проверить |
+|---|---|
+| `python`, `py`, `node` или `npm` не найдены | Установлены ли инструменты; откройте новый терминал после установки. Для Homebrew `node@22` добавьте его `bin` в PATH, как показано выше. |
+| Команда `python` выводит только `Python` или открывает Microsoft Store | Это может быть псевдоним Windows. Используйте установленный Python через `py -3.12`. |
+| `No module named pip` | Выполните команду восстановления pip из блока ниже. |
+| PowerShell блокирует `npm.ps1` | Используйте `npm.cmd` вместо `npm`; изменение политики выполнения не требуется. |
+| `No module named fastapi` или `uvicorn` | Установите `backend/requirements.txt` через Python из `.venv`. |
+| `Could not import module backend.main` | Запускайте Uvicorn из корня репозитория, а не из `frontend` или `backend`. |
+| API работает, но главная страница возвращает 404 | Выполните `npm run build` в `frontend`, затем перезапустите FastAPI. |
+| Порт 8000 уже занят | Остановите предыдущий сервер через `Ctrl+C`. Vite ожидает API именно на порту 8000. |
+
+Восстановление pip в окружении Windows:
+
 ```powershell
-$env:PATH = "$PWD\.tools\node-v22.16.0-win-x64;$env:PATH"
+.\.venv\Scripts\python.exe -m ensurepip --upgrade
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 ```
+
+Восстановление pip в окружении macOS:
+
+```bash
+.venv/bin/python -m ensurepip --upgrade
+.venv/bin/python -m pip install -r backend/requirements.txt
+```
+
+Если используемая сборка Python не содержит `ensurepip`, создайте окружение
+официальным Python или используйте уже установленный `uv`:
+`uv pip install --python .venv/Scripts/python.exe -r backend/requirements.txt` на Windows,
+`uv pip install --python .venv/bin/python -r backend/requirements.txt` на macOS.
+Подробнее об окружениях: [документация Python venv](https://docs.python.org/3/library/venv.html).
 
 ## Как пользоваться
 
@@ -64,11 +272,25 @@ $env:PATH = "$PWD\.tools\node-v22.16.0-win-x64;$env:PATH"
 Данные живут в памяти вкладки до перезагрузки. Скачайте сценарий JSON, если нужно его сохранить.
 
 ## Проверки
+
+Из корня проекта, Windows:
+
 ```powershell
-.venv\Scripts\python.exe -m pytest backend -q
-.venv\Scripts\python.exe -m backend.export_examples
+.\.venv\Scripts\python.exe -m pytest backend -q
+.\.venv\Scripts\python.exe -m backend.export_examples
+cd frontend
+npm.cmd run build
+cd ..
+```
+
+Из корня проекта, macOS:
+
+```bash
+.venv/bin/python -m pytest backend -q
+.venv/bin/python -m backend.export_examples
 cd frontend
 npm run build
+cd ..
 ```
 Сценарии и фактические результаты: [docs/verification.md](docs/verification.md).
 Оригинальные эталонные цифры: `data/tests/expected_public_metrics.json`.
