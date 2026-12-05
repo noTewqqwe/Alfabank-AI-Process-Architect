@@ -18,13 +18,16 @@ def isolated_cache(monkeypatch):
 
 
 def answer(**changes):
-    return dict(technology='rules_api', rationale='Поля заявки структурированы; можно использовать интеграцию.',
+    result = dict(technology='rules_api', rationale='Поля заявки структурированы; можно использовать интеграцию.',
                 limitation='Доступность интеграции требуется проверить.',
                 optimization_action='Проверить передачу полей без повторного ввода на пилоте.',
-                human_control='', evidence_fields=['description', 'action_type'], **changes)
+                human_control='', evidence_fields=['description', 'action_type'],
+                processing_min=None, waiting_min=None, processing_assumption='', waiting_assumption='')
+    result.update(changes)
+    return result
 
 
-def test_valid_advice_is_cached_and_does_not_make_up_time(monkeypatch):
+def test_advice_without_time_estimate_is_cached_and_preserves_times(monkeypatch):
     calls = []
     def chat(*args): calls.append(args); return answer()
     monkeypatch.setattr(local_llm, '_chat', chat)
@@ -38,6 +41,77 @@ def test_valid_advice_is_cached_and_does_not_make_up_time(monkeypatch):
     comparison = compare(P, dict(scenario_id='ai', process_id=P['process_id'], name='Тест', step_overrides=[proposal]))
     assert comparison['as_is']['kpi'] == comparison['to_be']['kpi']
     assert P == original
+
+
+def test_numeric_estimates_are_applied_from_original_snapshot(monkeypatch):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(
+        processing_min=4, processing_assumption='Интеграция сокращает повторный ввод; проверить пилотом.',
+        waiting_min=6, waiting_assumption='Выделенное окно разбора очереди; самостоятельная организационная гипотеза.'))
+    original = deepcopy(P)
+    result = local_llm.refine(P, 's1')
+    assert result['source'] == 'ollama'
+    proposal = result['recommendation']['proposal']
+    scenario = dict(scenario_id='ai', process_id=P['process_id'], name='Тест', step_overrides=[proposal])
+    comparison = compare(P, scenario)
+    assert comparison['to_be']['steps'][0]['processing_min'] == 4
+    assert comparison['to_be']['steps'][0]['waiting_min'] == 6
+    assert comparison['delta']['active_saved_per_case_min'] == 4
+    assert comparison['delta']['monthly_labor_hours_saved'] == pytest.approx(1000*4/60)
+    assert comparison == compare(P, scenario)
+    assert P == original
+
+
+def test_processing_estimate_does_not_reduce_waiting_implicitly(monkeypatch):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(processing_min=5, processing_assumption='Автозаполнение с проверкой оператором.'))
+    proposal = local_llm.refine(P, 's1')['recommendation']['proposal']
+    assert proposal['processing_min'] == 5
+    assert 'waiting_min' not in proposal and 'waiting_assumption' not in proposal
+
+
+def test_unchanged_estimate_does_not_add_a_fictitious_time_override(monkeypatch):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(processing_min=4,
+        processing_assumption='Автозаполнение с проверкой оператором.', waiting_min=12,
+        waiting_assumption='Проверить пилотом.'))
+    proposal = local_llm.refine(P, 's1')['recommendation']['proposal']
+    assert proposal['processing_min'] == 4
+    assert 'waiting_min' not in proposal and 'waiting_assumption' not in proposal
+
+
+@pytest.mark.parametrize('changes', [
+    {'processing_min': -1, 'processing_assumption': 'Гипотеза'},
+    {'processing_min': 4, 'processing_assumption': ''},
+    {'waiting_min': 1, 'waiting_assumption': ''},
+    {'processing_min': float('nan'), 'processing_assumption': 'Гипотеза'},
+    {'waiting_min': float('inf'), 'waiting_assumption': 'Гипотеза'},
+    {'processing_min': 4, 'processing_assumption': '   '},
+    {'technology': 'none', 'processing_min': 1, 'processing_assumption': 'Гипотеза'},
+])
+def test_invalid_time_estimate_rejects_the_whole_model_variant(monkeypatch, changes):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(**changes))
+    assert local_llm.refine(P, 's1')['source'] == 'rules'
+    assert not local_llm._cache
+
+
+def test_manual_stage_can_only_receive_independent_waiting_estimate(monkeypatch):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(technology='manual',
+        waiting_min=40, waiting_assumption='Выделить окно для разбора очереди, решение по-прежнему принимает эксперт.'))
+    result = local_llm.refine(P, 's4')
+    assert result['source'] == 'ollama'
+    assert 'processing_min' not in result['recommendation']['proposal']
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(technology='manual',
+        processing_min=1, processing_assumption='Сократить ручное действие.'))
+    local_llm._cache.clear()
+    assert local_llm.refine(P, 's4')['source'] == 'rules'
+
+
+def test_human_review_keeps_control_with_processing_estimate(monkeypatch):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(technology='ocr_llm_human_review',
+        processing_min=10, processing_assumption='Извлечение ускоряет перенос; время включает сверку специалистом.',
+        human_control='Специалист сверяет извлечённые поля с документом и подтверждает результат.'))
+    result = local_llm.refine(P, 's2')
+    assert result['source'] == 'ollama'
+    assert result['recommendation']['proposal']['processing_min'] == 10
+    assert result['recommendation']['proposal']['human_control']
 
 
 @pytest.mark.parametrize('bad', [None, {}, {'extra': 1}, 'not JSON',

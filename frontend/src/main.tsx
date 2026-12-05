@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {Upload, Layers, RotateCcw, Check, X, FileJson, Download, Timer, Clock3, CircleAlert, Sparkles, LoaderCircle} from 'lucide-react';
 import {api, ApiError} from './api';
 import type {Analysis, Comparison, FieldError, Override, Scenario, Step, Technology} from './types';
-import {applyRecommendation, chooseRecommendation, collectRecommendations} from './recommendations';
+import {applyRecommendation, chooseRecommendation, collectRecommendations, previewStepTimes} from './recommendations';
 import type {AIRecommendations, RecommendationSources} from './recommendations';
 import './style.css';
 
@@ -118,6 +118,20 @@ function App(){
               {rec?<div className="recommendation-result">
                 <div className="recommendation-heading"><h3>{technologies[rec.technology]}</h3><button className="button primary" disabled={busy} onClick={()=>update(applyRecommendation(scenario,rec.proposal))}>Применить вариант</button></div>
                 <p>{rec.rationale}</p><dl className="reasoning"><div><dt>Ограничение</dt><dd>{rec.limitation}</dd></div><div><dt>Гипотеза эффекта</dt><dd>{rec.effect_hypothesis}</dd></div></dl>
+                <section className="recommendation-estimates" aria-label="Предварительная оценка времени">
+                  <div className="estimates-heading"><h4>Оценка времени</h4><span>Предварительная гипотеза</span></div>
+                  <p>Минуты на экземпляр. После применения значения и допущения можно изменить в редакторе ниже.</p>
+                  <div className="estimates-grid">{(['processing','waiting'] as const).map(metric=>{
+                    const key=`${metric}_min` as const;
+                    const after=previewStepTimes(step,rec.proposal)[key];
+                    const assumption=rec.proposal[`${metric}_assumption`];
+                    return <div className="estimate-item" key={metric}>
+                      <span className="estimate-baseline">As-Is: {fmt(step[key])} мин</span>
+                      <ComparedTime before={step[key]} after={after} label={metric==='processing'?'Работа To-Be':'Ожидание To-Be'}/>
+                      <p className="estimate-assumption">{assumption||'Отдельное изменение не предложено — сохраняется исходное время.'}</p>
+                    </div>;
+                  })}</div>
+                </section>
                 {recommendationSource==='llm'&&<div className="llm-result-actions"><span>Предложение готово к проверке</span><button className="text-button" disabled={busy} onClick={refineSelected}>Запросить снова</button></div>}
               </div>:<div className="llm-empty"><span className="llm-symbol"><Sparkles size={23} strokeWidth={1.6}/></span><h3>Ещё один взгляд на этап</h3><p>LLM учтёт описание и ограничения этапа<br className="desktop-break"/> и предложит альтернативный вариант.</p><button className="button secondary" disabled={busy} onClick={refineSelected}><Sparkles size={16}/> Получить рекомендацию</button></div>}
               {recommendationSource==='llm'&&aiBusyStep===step.step_id&&<p className="llm-progress" role="status"><LoaderCircle size={16} className="loading-spinner"/> Готовим рекомендацию. Это может занять до двух минут.</p>}

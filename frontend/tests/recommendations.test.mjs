@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applyRecommendation, chooseRecommendation, collectRecommendations} from '../src/recommendations.ts';
+import {applyRecommendation, chooseRecommendation, collectRecommendations, previewStepTimes} from '../src/recommendations.ts';
 
 const rule = {step_id:'verify', technology:'rules_api', proposal:{step_id:'verify',technology:'rules_api',rationale:'Правила',processing_factor:.6,processing_assumption:'Гипотеза интеграции'}};
 const ai = {step_id:'verify', technology:'llm_assistant', proposal:{step_id:'verify',technology:'llm_assistant',rationale:'Помощь специалисту'}};
@@ -42,4 +42,21 @@ test('switching back and applying rules restores their hypotheses with no duplic
   const scenario={scenario_id:'draft',process_id:'new',name:'Проверка',step_overrides:[ai.proposal]};
   const next=applyRecommendation(scenario,rule.proposal);
   assert.deepEqual(next.step_overrides,[rule.proposal]);
+});
+
+test('LLM numeric estimates are previewed and applied without changing original times', () => {
+  const step={processing_min:8,waiting_min:12};
+  const proposal={...ai.proposal,processing_min:4,processing_assumption:'Передавать поля через API, сохранить проверку.'};
+  const scenario={scenario_id:'draft',process_id:'new',name:'Проверка',step_overrides:[]};
+  assert.deepEqual(previewStepTimes(step,proposal),{processing_min:4,waiting_min:12});
+  assert.deepEqual(applyRecommendation(scenario,proposal).step_overrides,[proposal]);
+  assert.deepEqual(step,{processing_min:8,waiting_min:12});
+  assert.deepEqual(scenario.step_overrides,[]);
+});
+
+test('preview factors always use the source step, independent of previous previews', () => {
+  const step={processing_min:18,waiting_min:40};
+  const proposal={...rule.proposal,processing_factor:.5};
+  assert.deepEqual(previewStepTimes(step,proposal),{processing_min:9,waiting_min:40});
+  assert.deepEqual(previewStepTimes(step,proposal),{processing_min:9,waiting_min:40});
 });

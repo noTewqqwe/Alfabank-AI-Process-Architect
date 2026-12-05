@@ -142,6 +142,17 @@ small, .metadata { font-size: .8125rem; color: var(--muted); }
 .recommendation-result .recommendation-heading h3 { font-size: 1.0625rem; padding-top: 5px; }
 .recommendation-result > p { margin-top: 13px; line-height: 1.65; }
 .recommendation-result .reasoning { margin-top: 16px; }
+.recommendation-estimates { margin-top: 20px; padding-top: 17px; border-top: 1px solid #e1e7f0; }
+.estimates-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.estimates-heading > span { padding: 3px 7px; color: #806536; background: #fcf4e4; border-radius: 4px; font-size: .75rem; }
+.recommendation-estimates > p { font-size: .8125rem; color: var(--muted); line-height: 1.6; margin-top: 8px; }
+.estimates-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.estimate-baseline { display: block; font-size: .8125rem; color: var(--muted); margin: 0 0 6px 2px; font-variant-numeric: tabular-nums; }
+.estimate-item > .compared-time { padding: 10px 12px; background-color: #f1f3f7; }
+.estimate-item > .compared-time.reduced { background-color: #edf7f0; }
+.estimate-item > .compared-time.increased { background-color: #fff1ee; }
+.estimate-item > .compared-time strong { font-size: 1.25rem; }
+.estimate-assumption { font-size: .8125rem; color: #626f82; line-height: 1.6; margin-top: 9px; }
 .llm-result-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-top: 18px; padding-top: 12px; border-top: 1px solid #e5eaf2; }
 .llm-result-actions > span { font-size: .8125rem; color: #61728a; }
 .llm-result-actions > .text-button { font-size: .8125rem; }
@@ -309,6 +320,7 @@ footer { display: flex; justify-content: space-between; gap: 14px; color: var(--
   footer { flex-direction: column; gap: 6px; }
 }
 @media (max-width: 460px) {
+  .estimates-grid { grid-template-columns: 1fr; }
   .recommendation-options { align-items: stretch; }
   .recommendation-options > h4 { width: 100%; }
   .source-switch { width: 100%; }

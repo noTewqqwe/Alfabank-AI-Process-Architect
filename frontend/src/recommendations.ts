@@ -1,4 +1,4 @@
-import type {Override, Recommendation, Scenario} from './types';
+import type {Override, Recommendation, Scenario, Step} from './types';
 
 export type RecommendationSource = 'rules' | 'llm';
 export type AIRecommendations = Partial<Record<string, Recommendation>>;
@@ -28,4 +28,11 @@ export function applyRecommendation(scenario: Scenario, proposal: Override): Sce
   return {...scenario, step_overrides: [
     ...scenario.step_overrides.filter(item => item.step_id !== proposal.step_id), {...proposal},
   ]};
+}
+
+export function previewStepTimes(step: Pick<Step, 'processing_min' | 'waiting_min'>, proposal: Override) {
+  return {
+    processing_min: proposal.processing_min ?? step.processing_min * (proposal.processing_factor ?? 1),
+    waiting_min: proposal.waiting_min ?? step.waiting_min * (proposal.waiting_factor ?? 1),
+  };
 }
