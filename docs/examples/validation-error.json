@@ -1,0 +1,8 @@
+{
+  "errors": [
+    {
+      "path": "steps[2].next_steps[0]",
+      "message": "Этап s9 не найден"
+    }
+  ]
+}

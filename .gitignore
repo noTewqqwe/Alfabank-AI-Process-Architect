@@ -1,0 +1,13 @@
+.venv/
+.tools/
+.cache/
+__pycache__/
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+tmp/
+/AI-Process-Architect.zip
+.env
+.env.*
+!.env.example

@@ -1,0 +1,212 @@
+{
+  "comparison_context": {
+    "monthly_volume": 1000,
+    "hourly_cost_rub": 1200
+  },
+  "as_is": {
+    "steps": [
+      {
+        "step_id": "s1",
+        "name": "Регистрация заявки",
+        "role": "Оператор",
+        "action_type": "data_entry",
+        "processing_min": 8,
+        "waiting_min": 12,
+        "error_rate": 0.03,
+        "automation_policy": "allow",
+        "next_steps": [
+          "s2"
+        ],
+        "description": "Ввод структурированных данных из стандартной формы"
+      },
+      {
+        "step_id": "s2",
+        "name": "Проверка комплекта документов",
+        "role": "Специалист",
+        "action_type": "document_analysis",
+        "processing_min": 18,
+        "waiting_min": 40,
+        "error_rate": 0.08,
+        "automation_policy": "human_review",
+        "next_steps": [
+          "s3"
+        ],
+        "description": "Проверка полноты и содержания документов; итог подтверждает сотрудник"
+      },
+      {
+        "step_id": "s3",
+        "name": "Сверка реквизитов",
+        "role": "Специалист",
+        "action_type": "rule_check",
+        "processing_min": 12,
+        "waiting_min": 8,
+        "error_rate": 0.02,
+        "automation_policy": "allow",
+        "next_steps": [
+          "s4"
+        ],
+        "description": "Сопоставление полей с заранее заданными правилами"
+      },
+      {
+        "step_id": "s4",
+        "name": "Экспертная оценка рисков",
+        "role": "Риск-менеджер",
+        "action_type": "expert_judgment",
+        "processing_min": 15,
+        "waiting_min": 60,
+        "error_rate": 0.01,
+        "automation_policy": "manual_only",
+        "next_steps": [
+          "s5"
+        ],
+        "description": "Ответственное решение специалиста"
+      },
+      {
+        "step_id": "s5",
+        "name": "Согласование решения",
+        "role": "Руководитель",
+        "action_type": "approval",
+        "processing_min": 10,
+        "waiting_min": 120,
+        "error_rate": 0.01,
+        "automation_policy": "manual_only",
+        "next_steps": [
+          "s6"
+        ],
+        "description": "Финальное утверждение ответственного лица"
+      },
+      {
+        "step_id": "s6",
+        "name": "Уведомление заявителя",
+        "role": "Оператор",
+        "action_type": "notification",
+        "processing_min": 5,
+        "waiting_min": 5,
+        "error_rate": 0.01,
+        "automation_policy": "allow",
+        "next_steps": [],
+        "description": "Отправка стандартизированного уведомления"
+      }
+    ],
+    "kpi": {
+      "active_minutes": 68,
+      "waiting_minutes": 245,
+      "cycle_minutes": 313,
+      "monthly_labor_hours": 1133.3333333333333,
+      "monthly_labor_cost_rub": 1360000.0
+    }
+  },
+  "to_be": {
+    "steps": [
+      {
+        "step_id": "s1",
+        "name": "Регистрация заявки",
+        "role": "Оператор",
+        "action_type": "data_entry",
+        "processing_min": 3,
+        "waiting_min": 6,
+        "error_rate": 0.03,
+        "automation_policy": "allow",
+        "next_steps": [
+          "s2"
+        ],
+        "description": "Ввод структурированных данных из стандартной формы",
+        "technology": "rules_api",
+        "rationale": "Структурированная заявка, достаточно правил и API."
+      },
+      {
+        "step_id": "s2",
+        "name": "Проверка комплекта документов",
+        "role": "Специалист",
+        "action_type": "document_analysis",
+        "processing_min": 8,
+        "waiting_min": 25,
+        "error_rate": 0.08,
+        "automation_policy": "human_review",
+        "next_steps": [
+          "s3"
+        ],
+        "description": "Проверка полноты и содержания документов; итог подтверждает сотрудник",
+        "technology": "ocr_llm_human_review",
+        "rationale": "Извлечение данных из документов с OCR/LLM, результат проверяет специалист."
+      },
+      {
+        "step_id": "s3",
+        "name": "Сверка реквизитов",
+        "role": "Специалист",
+        "action_type": "rule_check",
+        "processing_min": 4,
+        "waiting_min": 4,
+        "error_rate": 0.02,
+        "automation_policy": "allow",
+        "next_steps": [
+          "s4"
+        ],
+        "description": "Сопоставление полей с заранее заданными правилами",
+        "technology": "rules_api",
+        "rationale": "Сверка по фиксированным правилам — достаточно API и детерминированной логики."
+      },
+      {
+        "step_id": "s4",
+        "name": "Экспертная оценка рисков",
+        "role": "Риск-менеджер",
+        "action_type": "expert_judgment",
+        "processing_min": 15,
+        "waiting_min": 60,
+        "error_rate": 0.01,
+        "automation_policy": "manual_only",
+        "next_steps": [
+          "s5"
+        ],
+        "description": "Ответственное решение специалиста",
+        "technology": "manual",
+        "rationale": "Экспертное решение выполняет человек, автоматизация не предлагается."
+      },
+      {
+        "step_id": "s5",
+        "name": "Согласование решения",
+        "role": "Руководитель",
+        "action_type": "approval",
+        "processing_min": 10,
+        "waiting_min": 110,
+        "error_rate": 0.01,
+        "automation_policy": "manual_only",
+        "next_steps": [
+          "s6"
+        ],
+        "description": "Финальное утверждение ответственного лица",
+        "technology": "manual",
+        "rationale": "Согласование остаётся за человеком, автоматизация выполнения этапа не предлагается."
+      },
+      {
+        "step_id": "s6",
+        "name": "Уведомление заявителя",
+        "role": "Оператор",
+        "action_type": "notification",
+        "processing_min": 2,
+        "waiting_min": 1,
+        "error_rate": 0.01,
+        "automation_policy": "allow",
+        "next_steps": [],
+        "description": "Отправка стандартизированного уведомления",
+        "technology": "template_automation",
+        "rationale": "Уведомление по шаблону подходит для детерминированной автоматизации."
+      }
+    ],
+    "kpi": {
+      "active_minutes": 42,
+      "waiting_minutes": 206,
+      "cycle_minutes": 248,
+      "monthly_labor_hours": 700.0,
+      "monthly_labor_cost_rub": 840000.0
+    }
+  },
+  "delta": {
+    "active_saved_per_case_min": 26,
+    "cycle_saved_per_case_min": 65,
+    "monthly_labor_hours_saved": 433.33333333333326,
+    "gross_labor_saving_rub_per_month": 520000.0,
+    "active_reduction_percent": 38.23529411764706,
+    "cycle_reduction_percent": 20.766773162939298
+  }
+}

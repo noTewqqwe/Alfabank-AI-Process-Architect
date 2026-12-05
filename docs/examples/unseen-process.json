@@ -1,0 +1,85 @@
+{
+  "process_id": "NEW-907",
+  "name": "Обработка нового внутреннего запроса",
+  "description": "Новый пример для проверки универсального импорта",
+  "monthly_volume": 1000,
+  "hourly_cost_rub": 1200,
+  "steps": [
+    {
+      "step_id": "z0",
+      "name": "Регистрация заявки",
+      "role": "Оператор",
+      "action_type": "data_entry",
+      "processing_min": 10,
+      "waiting_min": 12,
+      "automation_policy": "allow",
+      "next_steps": [
+        "z1"
+      ],
+      "description": "Ввод структурированных данных из стандартной формы"
+    },
+    {
+      "step_id": "z1",
+      "name": "Проверка комплекта документов",
+      "role": "Специалист",
+      "action_type": "document_analysis",
+      "processing_min": 20,
+      "waiting_min": 40,
+      "automation_policy": "human_review",
+      "next_steps": [
+        "z2"
+      ],
+      "description": "Проверка полноты и содержания документов; итог подтверждает сотрудник"
+    },
+    {
+      "step_id": "z2",
+      "name": "Сверка реквизитов",
+      "role": "Специалист",
+      "action_type": "rule_check",
+      "processing_min": 14,
+      "waiting_min": 8,
+      "automation_policy": "allow",
+      "next_steps": [
+        "z3"
+      ],
+      "description": "Сопоставление полей с заранее заданными правилами"
+    },
+    {
+      "step_id": "z3",
+      "name": "Экспертная оценка рисков",
+      "role": "Риск-менеджер",
+      "action_type": "expert_judgment",
+      "processing_min": 17,
+      "waiting_min": 60,
+      "automation_policy": "manual_only",
+      "next_steps": [
+        "z4"
+      ],
+      "description": "Ответственное решение специалиста"
+    },
+    {
+      "step_id": "z4",
+      "name": "Согласование решения",
+      "role": "Руководитель",
+      "action_type": "approval",
+      "processing_min": 12,
+      "waiting_min": 120,
+      "automation_policy": "manual_only",
+      "next_steps": [
+        "z5"
+      ],
+      "description": "Финальное утверждение ответственного лица"
+    },
+    {
+      "step_id": "z5",
+      "name": "Уведомление заявителя",
+      "role": "Оператор",
+      "action_type": "notification",
+      "processing_min": 7,
+      "waiting_min": 5,
+      "automation_policy": "allow",
+      "next_steps": [],
+      "description": "Отправка стандартизированного уведомления"
+    }
+  ]
+}
