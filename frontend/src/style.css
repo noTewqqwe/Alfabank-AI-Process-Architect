@@ -100,9 +100,8 @@ small, .metadata { font-size: .8125rem; color: var(--muted); }
 .edited-mark { font-size: .75rem; color: var(--accent); }
 .step-policy { display: block; font-size: .875rem; color: var(--muted); margin-top: 4px; }
 .step-detail { min-width: 0; padding: 25px 28px 28px; }
-.detail-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 22px; }
+.detail-title { margin-bottom: 22px; }
 .detail-title h3 { font-size: 1.25rem; margin-top: 4px; }
-.policy-label { padding: 4px 9px; background: #f0f2f5; color: #536071; border-radius: 4px; font-size: .875rem; max-width: 185px; flex-shrink: 0; }
 .observation h4, .recommendation-heading h4 { color: var(--muted); font-weight: 500; }
 .observation { padding: 18px; border: 1px solid #e0e6ef; border-radius: 8px; background: #f7f9fc; }
 .observation-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -119,6 +118,7 @@ small, .metadata { font-size: .8125rem; color: var(--muted); }
 .observation-context > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; font-size: .875rem; }
 .observation-context dt { color: var(--muted); }
 .observation-context dd { margin: 0; color: #3c4b60; line-height: 1.6; overflow-wrap: anywhere; }
+.observation-context .automation-row dd { font-weight: 550; }
 .analysis-signal { border-top: 1px solid #e0e6ef; margin-top: 15px; padding-top: 11px; font-size: .875rem; }
 .analysis-signal summary { cursor: pointer; color: #546782; width: fit-content; }
 .analysis-signal summary:focus-visible { outline: 2px solid #6c8cde; outline-offset: 3px; }
@@ -264,8 +264,6 @@ footer { display: flex; justify-content: space-between; gap: 14px; color: var(--
   .validation-status { margin-top: 12px; }
   .process-layout { grid-template-columns: 280px minmax(0, 1fr); }
   .step-detail { padding: 23px 20px; }
-  .detail-title { flex-direction: column; gap: 10px; }
-  .policy-label { max-width: none; }
   .editor-grid { grid-template-columns: 1fr; gap: 15px; }
   .time-editors { gap: 14px; }
   .comparison-heading { align-items: flex-start; }

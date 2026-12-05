@@ -99,7 +99,7 @@ function App(){
         {view==='analysis'?<div id="analysis-panel" role="tabpanel" aria-labelledby="analysis-tab" className="process-layout">
           <nav className="steps-panel" aria-label="Последовательность этапов"><div className="steps-heading"><h3>Этапы процесса</h3><span>Работа / ожидание, мин</span></div><ol className="steps">{p.steps.map((s,i)=><li key={s.step_id}><button className={'step-button'+(selected===s.step_id?' selected':'')} aria-current={selected===s.step_id?'step':undefined} onClick={()=>setSelected(s.step_id)}><span className="step-index">{i+1}</span><span className="step-body"><strong>{s.name}</strong><span className="step-role">{s.role}</span><span className="step-times"><span>{fmt(s.processing_min)} / {fmt(s.waiting_min)} мин</span>{scenario.step_overrides.some(o=>o.step_id===s.step_id)&&<span className="edited-mark">В сценарии</span>}</span><span className="step-policy">{policies[s.automation_policy]}</span></span></button></li>)}</ol></nav>
           {step&&ruleRec&&<div className="step-detail">
-            <div className="detail-title"><div><p className="metadata">Этап {p.steps.indexOf(step)+1} · {step.step_id}</p><h3>{step.name}</h3></div><span className="policy-label">{policies[step.automation_policy]}</span></div>
+            <div className="detail-title"><p className="metadata">Этап {p.steps.indexOf(step)+1}</p><h3>{step.name}</h3></div>
             <section className="observation" aria-label="Исходные данные этапа">
               <div className="observation-heading"><h4>Что видно из данных</h4><span>Исходные данные · As-Is</span></div>
               <dl className="observation-metrics">
@@ -107,7 +107,7 @@ function App(){
                 <div><dt><Clock3 size={16}/> Ожидание</dt><dd>{fmt(step.waiting_min)}<span>мин / экземпляр</span></dd></div>
                 <div><dt><CircleAlert size={16}/> Частота ошибок</dt><dd className={step.error_rate===undefined?'not-provided':''}>{step.error_rate===undefined?'Не указана':`${fmt(step.error_rate*100)} %`}<span>{step.error_rate===undefined?'нет данных в файле':'диагностический показатель'}</span></dd></div>
               </dl>
-              <dl className="observation-context"><div><dt>Исполнитель</dt><dd>{step.role}</dd></div>{step.description&&<div><dt>Контекст</dt><dd>{step.description}</dd></div>}</dl>
+              <dl className="observation-context"><div><dt>Исполнитель</dt><dd>{step.role}</dd></div><div className="automation-row"><dt>Автоматизация</dt><dd>{policies[step.automation_policy]}</dd></div>{step.description&&<div><dt>Контекст</dt><dd>{step.description}</dd></div>}</dl>
               <details className="analysis-signal"><summary>Полный сигнал анализа</summary><p>{ruleRec.signal}</p></details>
             </section>
             <section className="recommendation" aria-label="Выбор рекомендации">
