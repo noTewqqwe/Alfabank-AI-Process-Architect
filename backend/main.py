@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from .validation import DATA, Invalid, validate_process, validate_scenario
 from .calculator import calculate, compare
 from .rules import analyze_rules
+from . import local_llm
 
 app = FastAPI(title='AI Process Architect', version='1.0.0')
 
@@ -62,6 +63,18 @@ def comparison(payload: Any = Body(...)):
     if not isinstance(payload, dict) or set(payload) != {'process', 'scenario'}:
         raise Invalid([{'path': '$', 'message': 'Передайте только process и scenario целиком'}])
     return compare(payload['process'], payload['scenario'])
+
+
+@app.get('/api/llm/status')
+def llm_status():
+    return local_llm.status()
+
+
+@app.post('/api/processes/analyze-ai')
+def analyze_ai(payload: Any = Body(...)):
+    if not isinstance(payload, dict) or set(payload) != {'process', 'step_id'} or not isinstance(payload['step_id'], str):
+        raise Invalid([{'path': '$', 'message': 'Передайте process и строку step_id выбранного этапа'}])
+    return local_llm.refine(payload['process'], payload['step_id'])
 
 
 dist = Path(__file__).resolve().parents[1] / 'frontend' / 'dist'

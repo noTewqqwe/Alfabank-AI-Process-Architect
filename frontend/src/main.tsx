@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Upload, Layers, RotateCcw, Check, X, FileJson, Download, Timer, Clock3, CircleAlert} from 'lucide-react';
+import {Upload, Layers, RotateCcw, Check, X, FileJson, Download, Timer, Clock3, CircleAlert, Sparkles} from 'lucide-react';
 import {api, ApiError} from './api';
 import type {Analysis, Comparison, FieldError, Override, Scenario, Step, Technology} from './types';
 import './style.css';
@@ -27,9 +27,24 @@ function ComparedTime({before, after, label}: {before: number; after: number; la
 function App(){
  const [examples,setExamples]=useState<{process_id:string;name:string}[]>([]),[analysis,setAnalysis]=useState<Analysis|null>(null),[scenario,setScenario]=useState<Scenario|null>(null),[comparison,setComparison]=useState<Comparison|null>(null),[errors,setErrors]=useState<FieldError[]>([]),[busy,setBusy]=useState(false),[selected,setSelected]=useState<string|null>(null),[view,setView]=useState<'analysis'|'compare'>('analysis'),[dirty,setDirty]=useState(false);
  const processFile=useRef<HTMLInputElement>(null),scenarioFile=useRef<HTMLInputElement>(null);
+ const [aiBusy,setAiBusy]=useState(false);
+ const [aiNotice,setAiNotice]=useState<{step_id:string;message:string;source:'ollama'|'rules'}|null>(null);
  useEffect(()=>{api.examples().then(setExamples).catch(showError)},[]);
  function showError(e:unknown){setErrors(e instanceof ApiError?e.errors:[{path:'Файл',message:e instanceof SyntaxError?'Некорректный JSON. Исправьте синтаксис и выберите файл снова.':String(e)}]);}
- async function load(value:unknown){setBusy(true);setErrors([]);try{const a=await api.analyze(value);setAnalysis(a);setScenario(empty(a.process.process_id));setComparison(null);setSelected(a.process.steps[0].step_id);setView('analysis');setDirty(false);}catch(e){showError(e)}finally{setBusy(false)}}
+ async function load(value:unknown){setBusy(true);setErrors([]);try{const a=await api.analyze(value);setAnalysis(a);setScenario(empty(a.process.process_id));setComparison(null);setSelected(a.process.steps[0].step_id);setView('analysis');setDirty(false);setAiNotice(null);}catch(e){showError(e)}finally{setBusy(false)}}
+ async function refineSelected(){
+   if(!analysis||!selected||busy)return;
+   const snapshot=analysis.process,stepId=selected;
+   setBusy(true);setAiBusy(true);setErrors([]);
+   try{
+     const result=await api.refine(snapshot,stepId);
+     setAiNotice({step_id:stepId,message:result.message+(result.source==='ollama'?` Модель: ${result.model}${result.cached?' · сохранённый ответ':''}.`:''),source:result.source});
+     if(result.source==='ollama')setAnalysis(current=>current?.process!==snapshot?current:{...current,
+       recommendations:current.recommendations.map(r=>r.step_id===stepId?result.recommendation:r),
+       suggested_scenario:{...current.suggested_scenario,step_overrides:current.suggested_scenario.step_overrides.map(o=>o.step_id===stepId?result.recommendation.proposal:o)},
+     });
+   }catch(e){showError(e)}finally{setBusy(false);setAiBusy(false)}
+ }
  async function loadExample(id:string){setBusy(true);try{await load(await api.example(id))}catch(e){showError(e);setBusy(false)}}
  function update(next:Scenario){setScenario(next);setDirty(true);}
  async function compare(next=scenario){if(!analysis||!next)return;setBusy(true);setErrors([]);try{const c=await api.compare(analysis.process,next);setScenario(next);setComparison(c);setDirty(false);setView('compare')}catch(e){setDirty(true);showError(e)}finally{setBusy(false)}}
@@ -53,7 +68,7 @@ function App(){
       <div className="import-row"><div><h2>{p?'Загрузить другой процесс':'Загрузить процесс'}</h2><p>Выберите JSON-файл или перетащите его в этот блок.</p></div><button className="button primary" disabled={busy} onClick={()=>processFile.current?.click()}><Upload size={17}/> Выбрать файл</button></div>
       <div className="examples"><span>Примеры:</span>{examples.map(e=><button disabled={busy} className={'example-button'+(p?.process_id===e.process_id?' active':'')} key={e.process_id} onClick={()=>loadExample(e.process_id)}>{e.name}<small>{e.process_id}</small></button>)}</div>
     </section>
-    <div className="loading" role="status" aria-live="polite">{busy?'Проверяем данные и рассчитываем показатели…':''}</div>
+    <div className="loading" role="status" aria-live="polite">{busy?(aiBusy?'Локальная модель анализирует этап. На слабом компьютере это может занять до двух минут…':'Проверяем данные и рассчитываем показатели…'):''}</div>
     {!analysis?<section className="empty-state"><h2>Начните с файла или примера</h2><p>Здесь появятся цепочка этапов, время работы и ожидания,<br className="desktop-break"/> рекомендации и сравнение исходного процесса с вашим сценарием.</p></section>:p&&scenario&&<>
       <section className="process-heading"><div><p className="metadata">{p.process_id}</p><h2>{p.name}</h2>{p.description&&<p className="process-description">{p.description}</p>}</div><span className="validation-status"><Check size={16}/> Проверено · {p.steps.length} этапов · {p.steps.length-1} связей</span></section>
       <section className="metrics" aria-label="Исходные показатели As-Is">{([
@@ -76,7 +91,11 @@ function App(){
               <dl className="observation-context"><div><dt>Исполнитель</dt><dd>{step.role}</dd></div>{step.description&&<div><dt>Контекст</dt><dd>{step.description}</dd></div>}</dl>
               <details className="analysis-signal"><summary>Полный сигнал анализа</summary><p>{rec.signal}</p></details>
             </section>
-            <section className="recommendation"><div className="recommendation-heading"><div><h4>Рекомендация</h4><h3>{technologies[rec.technology]}</h3></div><button className="button secondary" disabled={busy} onClick={()=>patch(step.step_id,rec.proposal)}>{override?'Применить заново':'Применить'}</button></div><p>{rec.rationale}</p><dl className="reasoning"><div><dt>Ограничение</dt><dd>{rec.limitation}</dd></div><div><dt>Гипотеза эффекта</dt><dd>{rec.effect_hypothesis}</dd></div></dl></section>
+            <section className="recommendation"><div className="recommendation-heading"><div><h4>Рекомендация · {rec.source==='ollama'?'локальная AI':'правила'}</h4><h3>{technologies[rec.technology]}</h3></div><button className="button secondary" disabled={busy} onClick={()=>patch(step.step_id,rec.proposal)}>{override?'Применить заново':'Применить'}</button></div><p>{rec.rationale}</p><dl className="reasoning"><div><dt>Ограничение</dt><dd>{rec.limitation}</dd></div><div><dt>Гипотеза эффекта</dt><dd>{rec.effect_hypothesis}</dd></div></dl>
+              <div className="ai-toolbar"><button className="button secondary" disabled={busy} onClick={refineSelected}><Sparkles size={16}/>{aiBusy?'Анализируем…':'Уточнить локальной AI'}</button><span>Без API-ключа и оплаты токенов</span></div>
+              {aiNotice?.step_id===step.step_id&&<p className={'ai-notice '+(aiNotice.source==='rules'?'fallback':'')} role="status">{aiNotice.message}</p>}
+              {rec.source==='ollama'&&rec.evidence_fields&&<p className="ai-evidence">Поля, на которые ссылается модель: {rec.evidence_fields.join(', ')}.</p>}
+            </section>
             <fieldset className="editor" disabled={busy}><legend>Ваши допущения To-Be</legend><p className="editor-caption">{override?'Изменения добавлены в сценарий. Пересчитайте, чтобы оценить эффект.':'Параметры пока не менялись. Примените рекомендацию или задайте изменения вручную.'}</p>
               <div className="editor-grid"><label>Технология<select value={override?.technology??'none'} onChange={e=>patch(step.step_id,{technology:e.target.value as Technology})}>{Object.entries(technologies).filter(([k])=>step.automation_policy!=='manual_only'||['manual','none'].includes(k)).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>Обоснование выбора<textarea value={override?.rationale??''} placeholder="Почему это решение подходит этапу" onChange={e=>patch(step.step_id,{rationale:e.target.value})}/></label></div>
               <div className="time-editors">{(['processing','waiting'] as const).map(metric=>{const mode=override?.[`${metric}_min`]!==undefined?'min':override?.[`${metric}_factor`]!==undefined?'factor':'unchanged';const title=metric==='processing'?'Активная работа':'Ожидание';const manual=metric==='processing'&&step.automation_policy==='manual_only';return <section className="time-editor" key={metric}><h4>{title}</h4><p className="field-note">As-Is: {fmt(step[`${metric}_min`])} мин / экземпляр</p><label>Способ изменения<select disabled={manual} value={mode} onChange={e=>timeMode(step.step_id,metric,e.target.value)}><option value="unchanged">Без изменений</option><option value="min">Прямое значение, мин</option><option value="factor">Множитель к As-Is</option></select></label>{manual&&<p className="field-note">Активное время ручного этапа сохраняется.</p>}{mode!=='unchanged'&&<><label>{mode==='min'?'Новое время, мин / экземпляр':'Множитель к исходному времени'}<input type="number" min="0" step="any" aria-label={`${title}: ${mode==='min'?'минуты':'множитель'}`} value={override?.[`${metric}_${mode}`]??''} onChange={e=>patch(step.step_id,{[`${metric}_${mode}`]:e.target.value===''?undefined:Number(e.target.value)})}/></label><label>{metric==='processing'?'Допущение об активной работе':'Отдельное допущение об ожидании'}<textarea value={override?.[`${metric}_assumption`]??''} placeholder="За счёт чего изменится время?" onChange={e=>patch(step.step_id,{[`${metric}_assumption`]:e.target.value})}/></label></>}</section>})}</div>

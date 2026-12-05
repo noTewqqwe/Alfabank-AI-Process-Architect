@@ -131,6 +131,11 @@ small, .metadata { font-size: .8125rem; color: var(--muted); }
 .reasoning > div { margin-top: 12px; }
 .reasoning dt { font-size: .875rem; font-weight: 550; }
 .reasoning dd { margin: 3px 0 0; font-size: .875rem; color: var(--muted); line-height: 1.65; }
+.ai-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 18px; }
+.ai-toolbar > span, .ai-evidence { color: var(--muted); font-size: .8125rem; }
+.recommendation > .ai-notice { padding: 11px 13px; border: 1px solid #cbd9ef; border-radius: 6px; background: #f2f6fd; color: #3e587f; font-size: .875rem; }
+.recommendation > .ai-notice.fallback { border-color: #e6d6ad; background: #fff9eb; color: #80632c; }
+.recommendation > .ai-evidence { margin-top: 10px; overflow-wrap: anywhere; }
 fieldset { min-width: 0; }
 .editor { margin: 24px 0 0; padding: 0; border: 0; }
 .editor legend { padding: 0; font-size: 1rem; font-weight: 650; }

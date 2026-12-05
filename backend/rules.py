@@ -10,12 +10,16 @@ TECH = {
 }
 
 
+def is_stable_automated(step):
+    context = step.get('description', '').lower()
+    return ('сервис' in step['role'].lower() or 'автоматизирован' in context or 'стабильный api' in context) and step['processing_min'] < THRESHOLDS['active_min'] and 'error_rate' in step and step['error_rate'] < THRESHOLDS['error_rate']
+
+
 def analyze_rules(process):
     recommendations, overrides = [], []
     for s in process['steps']:
         t = THRESHOLDS
-        context = s.get('description', '').lower()
-        stable_service = ('сервис' in s['role'].lower() or 'автоматизирован' in context or 'стабильный api' in context) and s['processing_min'] < t['active_min'] and 'error_rate' in s and s['error_rate'] < t['error_rate']
+        stable_service = is_stable_automated(s)
         eligible = s['processing_min'] >= t['active_min'] or s.get('error_rate', 0) >= t['error_rate']
         technology, rationale = 'none', 'Существенного сигнала для автоматизации нет; сохранить текущие параметры'
         if s['automation_policy'] == 'manual_only':
