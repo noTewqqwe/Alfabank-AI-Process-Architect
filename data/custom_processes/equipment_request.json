@@ -1,0 +1,92 @@
+{
+  "process_id": "EQUIPMENT-202",
+  "name": "Выдача рабочего оборудования новому сотруднику",
+  "description": "Синтетический процесс для проверки импорта, рекомендаций и сравнения. Включает работу с документами, ручное согласование, очередь выдачи и уже автоматизированное уведомление.",
+  "monthly_volume": 240,
+  "hourly_cost_rub": 1300,
+  "steps": [
+    {
+      "step_id": "equipment_request",
+      "name": "Регистрация заявки на оборудование",
+      "role": "Координатор отдела",
+      "action_type": "data_entry",
+      "processing_min": 6,
+      "waiting_min": 8,
+      "error_rate": 0.04,
+      "automation_policy": "allow",
+      "next_steps": ["employee_documents"],
+      "description": "Координатор переносит из анкеты сотрудника должность, подразделение и перечень необходимого оборудования. Поля имеют фиксированную структуру."
+    },
+    {
+      "step_id": "employee_documents",
+      "name": "Проверка комплекта документов",
+      "role": "Специалист кадровой службы",
+      "action_type": "document_analysis",
+      "processing_min": 14,
+      "waiting_min": 35,
+      "error_rate": 0.06,
+      "automation_policy": "human_review",
+      "next_steps": ["inventory_lookup"],
+      "description": "Сведения из приложенных документов сверяются с заявкой. Извлечённые данные должен проверить и подтвердить специалист кадровой службы. Все документы в примере условные."
+    },
+    {
+      "step_id": "inventory_lookup",
+      "name": "Поиск оборудования на складе",
+      "role": "Специалист по учёту оборудования",
+      "action_type": "data_lookup",
+      "processing_min": 9,
+      "waiting_min": 12,
+      "automation_policy": "allow",
+      "next_steps": ["budget_approval"],
+      "description": "Сотрудник вручную ищет доступные устройства в системе складского учёта. У системы есть API. Частота ошибок для этого этапа не измерялась."
+    },
+    {
+      "step_id": "budget_approval",
+      "name": "Согласование комплектации руководителем",
+      "role": "Руководитель подразделения",
+      "action_type": "approval",
+      "processing_min": 11,
+      "waiting_min": 180,
+      "error_rate": 0.01,
+      "automation_policy": "manual_only",
+      "next_steps": ["equipment_handover"],
+      "description": "Руководитель лично утверждает комплектацию и расходы. Заявки ожидают в общей очереди. Изменять право принятия решения или автоматизировать согласование нельзя."
+    },
+    {
+      "step_id": "equipment_handover",
+      "name": "Подготовка и передача оборудования",
+      "role": "Сотрудник склада",
+      "action_type": "other",
+      "processing_min": 7,
+      "waiting_min": 90,
+      "error_rate": 0.01,
+      "automation_policy": "manual_only",
+      "next_steps": ["handover_report"],
+      "description": "Сотрудник склада проверяет состояние устройств и передаёт их получателю. Активная работа остаётся ручной. Ожидание связано с согласованием времени посещения склада."
+    },
+    {
+      "step_id": "handover_report",
+      "name": "Подготовка акта передачи",
+      "role": "Специалист по учёту оборудования",
+      "action_type": "reporting",
+      "processing_min": 4,
+      "waiting_min": 15,
+      "error_rate": 0.035,
+      "automation_policy": "human_review",
+      "next_steps": ["completion_notice"],
+      "description": "Акт заполняется по единому шаблону. Специалист проверяет состав комплекта, серийные номера и получателя перед подтверждением документа."
+    },
+    {
+      "step_id": "completion_notice",
+      "name": "Автоматическое уведомление о выдаче",
+      "role": "Сервис уведомлений",
+      "action_type": "notification",
+      "processing_min": 0.5,
+      "waiting_min": 0.5,
+      "error_rate": 0.001,
+      "automation_policy": "allow",
+      "next_steps": [],
+      "description": "Уведомление уже автоматизировано: сервис отправляет сообщение по шаблону через стабильный API. Ручного ввода нет."
+    }
+  ]
+}
