@@ -21,7 +21,7 @@ _generation_lock = threading.Lock()
 _cache_lock = threading.Lock()
 _cache = OrderedDict()
 CACHE_TTL_SECONDS = 600
-PROMPT_VERSION = 'human-review-v3'
+PROMPT_VERSION = 'conservative-estimates-v4'
 logger = logging.getLogger(__name__)
 WAITING_MECHANISMS = ('очеред', 'маршрут', 'приорит', 'расписан', 'окно', 'слот', 'регламент',
                       'sla', 'график', 'распредел', 'пакет', 'напомин', 'назначен', 'уведомлен', 'дежур')
@@ -195,6 +195,7 @@ def _checked_recommendation(process, step, baseline, decision, schema):
         if re.search(r'[\u3400-\u9fff]', decision[name]) or not re.search(r'[А-Яа-яЁё]', decision[name]):
             raise AdviceValidationError('language', 'Все объяснения и допущения должны быть по-русски, без иероглифов.')
     proposal = dict(step_id=step['step_id'], technology=decision['technology'], rationale=decision['rationale'])
+    estimate_notes = {}
     for metric in ('processing', 'waiting'):
         value = decision[metric + '_min']
         if value is None:
@@ -203,13 +204,16 @@ def _checked_recommendation(process, step, baseline, decision, schema):
             raise AdviceValidationError('time_assumption', 'Верни конечное неотрицательное время либо null.')
         if value == step[metric + '_min']:
             continue
-        assumption = decision[metric + '_assumption'].strip()
-        if not assumption or not re.search(r'[А-Яа-яЁё]', assumption) or re.search(r'[\u3400-\u9fff]', assumption):
-            raise AdviceValidationError('time_assumption', f'Для {metric}_min нужно отдельное содержательное {metric}_assumption по-русски. Ожидание нельзя сокращать только из-за ускорения работы.')
-        if metric == 'waiting' and not any(word in assumption.lower() for word in WAITING_MECHANISMS):
-            raise AdviceValidationError('time_assumption', 'waiting_min — ожидание в очереди, не длительность проверки. Если меняешь его, waiting_assumption должно описать организационный механизм: окно разбора очереди, расписание, маршрутизацию или приоритет. Если такого основания нет, верни waiting_min=null и не меняй ожидание.')
         if proposal['technology'] == 'none':
             raise AdviceValidationError('scenario', 'При technology=none оба времени должны быть null: этот вариант не меняет процесс.')
+        assumption = decision[metric + '_assumption'].strip()
+        if not assumption or not re.search(r'[А-Яа-яЁё]', assumption) or re.search(r'[\u3400-\u9fff]', assumption):
+            estimate_notes[metric] = ('Активное время сохранено: для новой оценки нет достаточного обоснования.' if metric == 'processing' else
+                                      'Ожидание сохранено: для новой оценки нет отдельного обоснования очереди.')
+            continue
+        if metric == 'waiting' and not any(word in assumption.lower() for word in WAITING_MECHANISMS):
+            estimate_notes[metric] = 'Ожидание сохранено: LLM не предложила отдельного организационного изменения очереди.'
+            continue
         proposal[metric + '_min'] = value
         proposal[metric + '_assumption'] = assumption
     needs_control = proposal['technology'] not in ('manual', 'none') and (
@@ -224,13 +228,17 @@ def _checked_recommendation(process, step, baseline, decision, schema):
                                        name='Локальная AI: предложение требует подтверждения', step_overrides=[proposal]))
     except Invalid as error:
         raise AdviceValidationError('scenario', 'Исправь ограничения сценария: ' + '; '.join(item['message'] for item in error.errors)) from error
-    return dict(baseline, technology=proposal['technology'], rationale=proposal['rationale'],
+    recommendation = dict(baseline, technology=proposal['technology'], rationale=proposal['rationale'],
                 limitation=decision['limitation'], proposal=proposal, source='ollama',
                 evidence_fields=decision['evidence_fields'],
                 effect_hypothesis='Гипотеза: ' + decision['optimization_action'] +
                 (' Предложенные времена — предварительные допущения. Проверьте и при необходимости измените их перед пересчётом.'
                  if any(k in proposal for k in ('processing_min', 'waiting_min')) else
                  ' Оснований для численной оценки недостаточно: времена оставлены исходными.'))
+    if estimate_notes:
+        recommendation['estimate_notes'] = estimate_notes
+        recommendation['effect_hypothesis'] += ' Оценки без достаточного обоснования исключены; для них сохранено исходное время.'
+    return recommendation
 
 
 def refine(process, step_id):

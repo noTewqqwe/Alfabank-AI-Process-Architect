@@ -132,7 +132,7 @@ function App(){
                     return <div className="estimate-item" key={metric}>
                       <span className="estimate-baseline">As-Is: {fmt(step[key])} мин</span>
                       <ComparedTime before={step[key]} after={after} label={metric==='processing'?'Работа To-Be':'Ожидание To-Be'}/>
-                      <p className="estimate-assumption">{assumption||'Отдельное изменение не предложено — сохраняется исходное время.'}</p>
+                      <p className={'estimate-assumption'+(rec.estimate_notes?.[metric]?' estimate-preserved':'')}>{rec.estimate_notes?.[metric]||assumption||'Отдельное изменение не предложено — сохраняется исходное время.'}</p>
                     </div>;
                   })}</div>
                 </section>

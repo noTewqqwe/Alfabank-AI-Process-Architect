@@ -60,3 +60,14 @@ test('preview factors always use the source step, independent of previous previe
   assert.deepEqual(previewStepTimes(step,proposal),{processing_min:9,waiting_min:40});
   assert.deepEqual(previewStepTimes(step,proposal),{processing_min:9,waiting_min:40});
 });
+
+test('AI advice with a preserved queue remains selectable without exporting UI notes into the scenario', () => {
+  const recommendation={...ai,estimate_notes:{waiting:'Ожидание сохранено: отдельного обоснования нет.'},
+    proposal:{...ai.proposal,processing_min:10,processing_assumption:'Интеграция для сверки полей.'}};
+  const selected=chooseRecommendation('verify',[rule],{verify:recommendation},{verify:'llm'});
+  assert.equal(selected.estimate_notes.waiting,recommendation.estimate_notes.waiting);
+  assert.deepEqual(previewStepTimes({processing_min:12,waiting_min:8},selected.proposal),{processing_min:10,waiting_min:8});
+  const scenario=applyRecommendation({scenario_id:'test',process_id:'new',name:'Тест',step_overrides:[]},selected.proposal);
+  assert.equal(scenario.step_overrides[0].estimate_notes,undefined);
+  assert.equal(scenario.step_overrides[0].waiting_min,undefined);
+});

@@ -153,6 +153,7 @@ small, .metadata { font-size: .8125rem; color: var(--muted); }
 .estimate-item > .compared-time.increased { background-color: #fff1ee; }
 .estimate-item > .compared-time strong { font-size: 1.25rem; }
 .estimate-assumption { font-size: .8125rem; color: #626f82; line-height: 1.6; margin-top: 9px; }
+.estimate-preserved { color: #786443; padding-left: 9px; border-left: 2px solid #dfcfad; }
 .llm-result-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-top: 18px; padding-top: 12px; border-top: 1px solid #e5eaf2; }
 .llm-result-actions > span { font-size: .8125rem; color: #61728a; }
 .llm-result-actions > .text-button { font-size: .8125rem; }

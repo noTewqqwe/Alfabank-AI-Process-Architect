@@ -79,11 +79,8 @@ def test_unchanged_estimate_does_not_add_a_fictitious_time_override(monkeypatch)
 
 @pytest.mark.parametrize('changes', [
     {'processing_min': -1, 'processing_assumption': 'Гипотеза'},
-    {'processing_min': 4, 'processing_assumption': ''},
-    {'waiting_min': 1, 'waiting_assumption': ''},
     {'processing_min': float('nan'), 'processing_assumption': 'Гипотеза'},
     {'waiting_min': float('inf'), 'waiting_assumption': 'Гипотеза'},
-    {'processing_min': 4, 'processing_assumption': '   '},
     {'technology': 'none', 'processing_min': 1, 'processing_assumption': 'Гипотеза'},
 ])
 def test_invalid_time_estimate_rejects_the_whole_model_variant(monkeypatch, changes):
@@ -244,11 +241,12 @@ def test_document_work_duration_does_not_explain_a_shorter_queue(monkeypatch):
         waiting_assumption='Проверка полноты и содержания документов занимает 20 минут.',
         human_control='Специалист сверяет документы с оригиналами и подтверждает результат.'))
     result = local_llm.refine(P, 's2')
-    assert result['source'] == 'rules'
-    assert result['failure_reason'] == 'time_assumption'
+    assert result['source'] == 'ollama'
+    assert 'waiting_min' not in result['recommendation']['proposal']
+    assert result['recommendation']['estimate_notes']['waiting']
 
 
-def test_repair_can_drop_unjustified_waiting_change_without_losing_processing_estimate(monkeypatch):
+def test_unjustified_waiting_change_is_dropped_without_regenerating_valid_processing_estimate(monkeypatch):
     calls = []
     def chat(*args):
         calls.append(args)
@@ -258,7 +256,49 @@ def test_repair_can_drop_unjustified_waiting_change_without_losing_processing_es
                       human_control='Специалист сверяет документы с оригиналами и подтверждает результат.')
     monkeypatch.setattr(local_llm, '_chat', chat)
     result = local_llm.refine(P, 's2')
-    assert result['source'] == 'ollama' and len(calls) == 2
+    assert result['source'] == 'ollama' and len(calls) == 1
     assert result['recommendation']['proposal']['processing_min'] == 12
     assert 'waiting_min' not in result['recommendation']['proposal']
-    assert 'waiting_min' in calls[1][4]
+    assert result['recommendation']['estimate_notes']['waiting']
+
+
+@pytest.mark.parametrize('metric,assumption', [('processing',''),('processing','   '),('waiting',''),('waiting','Проверить на пилоте.')])
+def test_unsupported_estimate_is_removed_with_explanation_but_keeps_ai_advice(monkeypatch, metric, assumption):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(**{metric+'_min': 1, metric+'_assumption': assumption}))
+    result = local_llm.refine(P, 's1')
+    assert result['source'] == 'ollama'
+    recommendation = result['recommendation']
+    assert metric+'_min' not in recommendation['proposal']
+    assert recommendation['estimate_notes'][metric]
+    comparison = compare(P, dict(scenario_id='ai',process_id=P['process_id'],name='Тест',step_overrides=[recommendation['proposal']]))
+    assert comparison['as_is']['kpi'] == comparison['to_be']['kpi']
+
+
+def test_s3_regression_keeps_work_estimate_and_restores_original_queue(monkeypatch):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(
+        processing_min=10, processing_assumption='Интеграция выполнит сверку полей; 10 минут оставлены специалисту.',
+        waiting_min=6, waiting_assumption='Проверить результат на пилотном этапе.'))
+    result = local_llm.refine(P, 's3')
+    assert result['source'] == 'ollama'
+    proposal = result['recommendation']['proposal']
+    assert proposal['processing_min'] == 10
+    assert 'waiting_min' not in proposal and 'waiting_assumption' not in proposal
+    comparison = compare(P,dict(scenario_id='ai',process_id=P['process_id'],name='Тест',step_overrides=[proposal]))
+    assert comparison['to_be']['steps'][2]['processing_min'] == 10
+    assert comparison['to_be']['steps'][2]['waiting_min'] == 8
+    assert comparison['delta']['active_saved_per_case_min'] == 2
+
+
+def test_missing_human_control_is_still_rejected_even_with_discardable_queue_estimate(monkeypatch):
+    monkeypatch.setattr(local_llm, '_chat', lambda *args: answer(human_control='Специалист',waiting_min=1,waiting_assumption='Проверить пилотом.'))
+    result = local_llm.refine(P, 's2')
+    assert result['source'] == 'rules' and result['failure_reason'] == 'human_control'
+
+
+def test_user_scenario_without_assumption_still_rejected_as_a_whole():
+    scenario = dict(scenario_id='user',process_id=P['process_id'],name='Тест',step_overrides=[
+        dict(step_id='s3',technology='rules_api',rationale='Сверка',processing_min=10,processing_assumption='Интеграция'),
+        dict(step_id='s1',technology='rules_api',rationale='Ввод',waiting_min=1),
+    ])
+    from .validation import Invalid
+    with pytest.raises(Invalid): compare(P,scenario)
