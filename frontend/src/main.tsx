@@ -1,8 +1,10 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Upload, Layers, RotateCcw, Check, X, FileJson, Download, Timer, Clock3, CircleAlert, Sparkles} from 'lucide-react';
+import {Upload, Layers, RotateCcw, Check, X, FileJson, Download, Timer, Clock3, CircleAlert, Sparkles, LoaderCircle} from 'lucide-react';
 import {api, ApiError} from './api';
 import type {Analysis, Comparison, FieldError, Override, Scenario, Step, Technology} from './types';
+import {applyRecommendation, chooseRecommendation, collectRecommendations} from './recommendations';
+import type {AIRecommendations, RecommendationSources} from './recommendations';
 import './style.css';
 
 const fmt=(n:number|null, digits=2)=>n===null?'не определено':new Intl.NumberFormat('ru-RU',{maximumFractionDigits:digits}).format(n);
@@ -28,31 +30,48 @@ function App(){
  const [examples,setExamples]=useState<{process_id:string;name:string}[]>([]),[analysis,setAnalysis]=useState<Analysis|null>(null),[scenario,setScenario]=useState<Scenario|null>(null),[comparison,setComparison]=useState<Comparison|null>(null),[errors,setErrors]=useState<FieldError[]>([]),[busy,setBusy]=useState(false),[selected,setSelected]=useState<string|null>(null),[view,setView]=useState<'analysis'|'compare'>('analysis'),[dirty,setDirty]=useState(false);
  const processFile=useRef<HTMLInputElement>(null),scenarioFile=useRef<HTMLInputElement>(null);
  const [aiBusy,setAiBusy]=useState(false);
- const [aiNotice,setAiNotice]=useState<{step_id:string;message:string;source:'ollama'|'rules'}|null>(null);
+ const [aiNotices,setAiNotices]=useState<Partial<Record<string,string>>>({});
+ const [aiRecommendations,setAiRecommendations]=useState<AIRecommendations>({});
+ const [recommendationSources,setRecommendationSources]=useState<RecommendationSources>({});
+ const [aiBusyStep,setAiBusyStep]=useState<string|null>(null);
+ const activeProcess=useRef<Analysis['process']|null>(null);
  useEffect(()=>{api.examples().then(setExamples).catch(showError)},[]);
  function showError(e:unknown){setErrors(e instanceof ApiError?e.errors:[{path:'Файл',message:e instanceof SyntaxError?'Некорректный JSON. Исправьте синтаксис и выберите файл снова.':String(e)}]);}
- async function load(value:unknown){setBusy(true);setErrors([]);try{const a=await api.analyze(value);setAnalysis(a);setScenario(empty(a.process.process_id));setComparison(null);setSelected(a.process.steps[0].step_id);setView('analysis');setDirty(false);setAiNotice(null);}catch(e){showError(e)}finally{setBusy(false)}}
+ async function load(value:unknown){setBusy(true);setErrors([]);try{const a=await api.analyze(value);activeProcess.current=a.process;setAnalysis(a);setScenario(empty(a.process.process_id));setComparison(null);setSelected(a.process.steps[0].step_id);setView('analysis');setDirty(false);setAiNotices({});setAiRecommendations({});setRecommendationSources({});}catch(e){showError(e)}finally{setBusy(false)}}
  async function refineSelected(){
    if(!analysis||!selected||busy)return;
    const snapshot=analysis.process,stepId=selected;
-   setBusy(true);setAiBusy(true);setErrors([]);
+   setBusy(true);setAiBusy(true);setAiBusyStep(stepId);setErrors([]);
+   setAiNotices(current=>({...current,[stepId]:undefined}));
    try{
      const result=await api.refine(snapshot,stepId);
-     setAiNotice({step_id:stepId,message:result.message+(result.source==='ollama'?` Модель: ${result.model}${result.cached?' · сохранённый ответ':''}.`:''),source:result.source});
-     if(result.source==='ollama')setAnalysis(current=>current?.process!==snapshot?current:{...current,
-       recommendations:current.recommendations.map(r=>r.step_id===stepId?result.recommendation:r),
-       suggested_scenario:{...current.suggested_scenario,step_overrides:current.suggested_scenario.step_overrides.map(o=>o.step_id===stepId?result.recommendation.proposal:o)},
-     });
-   }catch(e){showError(e)}finally{setBusy(false);setAiBusy(false)}
+     if(activeProcess.current!==snapshot)return;
+     if(result.source==='ollama'){
+       setAiRecommendations(current=>({...current,[stepId]:result.recommendation}));
+     }else{
+       const message=result.message.includes('не вызывается')?
+         'Этап уже работает стабильно. Отдельный вариант LLM не нужен — можно использовать рекомендацию по правилам.':
+         result.message.includes('занята')?'LLM сейчас занята. Попробуйте ещё раз немного позже.':
+         result.message.includes('120 секунд')?'Не удалось дождаться ответа. Повторите запрос или выберите вариант по правилам.':
+         result.message.includes('не запущена')||result.message.includes('не найдена')?
+         'Локальная LLM недоступна. Запустите AI-сервис и повторите запрос.':
+         'Не удалось получить подходящую рекомендацию. Повторите запрос или выберите вариант по правилам.';
+       setAiNotices(current=>({...current,[stepId]:message}));
+     }
+   }catch(e){setAiNotices(current=>({...current,[stepId]:'Не удалось получить ответ. Проверьте подключение к приложению и повторите запрос.'}));}
+   finally{setBusy(false);setAiBusy(false);setAiBusyStep(null)}
  }
  async function loadExample(id:string){setBusy(true);try{await load(await api.example(id))}catch(e){showError(e);setBusy(false)}}
  function update(next:Scenario){setScenario(next);setDirty(true);}
  async function compare(next=scenario){if(!analysis||!next)return;setBusy(true);setErrors([]);try{const c=await api.compare(analysis.process,next);setScenario(next);setComparison(c);setDirty(false);setView('compare')}catch(e){setDirty(true);showError(e)}finally{setBusy(false)}}
- async function importFile(file:File|undefined,kind:'process'|'scenario'){if(!file)return;try{const value=JSON.parse(await file.text());if(kind==='process')await load(value);else await compare(value)}catch(e){showError(e)}}
+ async function importFile(file:File|undefined,kind:'process'|'scenario'){if(!file||busy)return;try{const value=JSON.parse(await file.text());if(kind==='process')await load(value);else await compare(value)}catch(e){showError(e)}}
  function patch(id:string,changes:Partial<Override>){if(!scenario)return;const current=scenario.step_overrides.find(o=>o.step_id===id)??{step_id:id,technology:'none' as Technology,rationale:'Пользовательская гипотеза'};update({...scenario,step_overrides:[...scenario.step_overrides.filter(o=>o.step_id!==id),{...current,...changes}]})}
  function timeMode(id:string,metric:'processing'|'waiting',mode:string){if(!scenario||!analysis)return;const o={...(scenario.step_overrides.find(o=>o.step_id===id)??{step_id:id,technology:'none' as Technology,rationale:'Пользовательская гипотеза'})};delete o[`${metric}_min`];delete o[`${metric}_factor`];delete o[`${metric}_assumption`];if(mode!=='unchanged'){o[`${metric}_${mode as 'min'|'factor'}`]=mode==='factor'?1:analysis.process.steps.find(s=>s.step_id===id)![`${metric}_min`];o[`${metric}_assumption`]=''}update({...scenario,step_overrides:[...scenario.step_overrides.filter(x=>x.step_id!==id),o]})}
  function reset(){if(!analysis)return;setScenario(empty(analysis.process.process_id));setComparison(null);setDirty(false);setErrors([]);}
- const p=analysis?.process,step=p?.steps.find(s=>s.step_id===selected),rec=analysis?.recommendations.find(r=>r.step_id===selected),override=scenario?.step_overrides.find(o=>o.step_id===selected);
+ const p=analysis?.process,step=p?.steps.find(s=>s.step_id===selected),ruleRec=analysis?.recommendations.find(r=>r.step_id===selected),override=scenario?.step_overrides.find(o=>o.step_id===selected);
+ const recommendationSource=selected?(recommendationSources[selected]??'rules'):'rules';
+ const rec=selected&&analysis?chooseRecommendation(selected,analysis.recommendations,aiRecommendations,recommendationSources):undefined;
+ const selectedRecommendations=collectRecommendations(analysis?.recommendations??[],aiRecommendations,recommendationSources);
  const context=scenario?.comparison_context;
  return <div className="app">
   <header className="app-header">
@@ -68,7 +87,7 @@ function App(){
       <div className="import-row"><div><h2>{p?'Загрузить другой процесс':'Загрузить процесс'}</h2><p>Выберите JSON-файл или перетащите его в этот блок.</p></div><button className="button primary" disabled={busy} onClick={()=>processFile.current?.click()}><Upload size={17}/> Выбрать файл</button></div>
       <div className="examples"><span>Примеры:</span>{examples.map(e=><button disabled={busy} className={'example-button'+(p?.process_id===e.process_id?' active':'')} key={e.process_id} onClick={()=>loadExample(e.process_id)}>{e.name}<small>{e.process_id}</small></button>)}</div>
     </section>
-    <div className="loading" role="status" aria-live="polite">{busy?(aiBusy?'Локальная модель анализирует этап. На слабом компьютере это может занять до двух минут…':'Проверяем данные и рассчитываем показатели…'):''}</div>
+    <div className="loading" role="status" aria-live="polite">{busy&&!aiBusy?'Проверяем данные и рассчитываем показатели…':''}</div>
     {!analysis?<section className="empty-state"><h2>Начните с файла или примера</h2><p>Здесь появятся цепочка этапов, время работы и ожидания,<br className="desktop-break"/> рекомендации и сравнение исходного процесса с вашим сценарием.</p></section>:p&&scenario&&<>
       <section className="process-heading"><div><p className="metadata">{p.process_id}</p><h2>{p.name}</h2>{p.description&&<p className="process-description">{p.description}</p>}</div><span className="validation-status"><Check size={16}/> Проверено · {p.steps.length} этапов · {p.steps.length-1} связей</span></section>
       <section className="metrics" aria-label="Исходные показатели As-Is">{([
@@ -79,7 +98,7 @@ function App(){
         <div className="tabs" role="tablist" aria-label="Представление процесса"><button id="analysis-tab" role="tab" aria-selected={view==='analysis'} aria-controls="analysis-panel" onClick={()=>setView('analysis')}>Этапы и рекомендации</button><button id="compare-tab" role="tab" aria-selected={view==='compare'} aria-controls="compare-panel" onClick={()=>setView('compare')}>Сравнение {comparison&&dirty&&<span className="tab-note">есть изменения</span>}</button></div>
         {view==='analysis'?<div id="analysis-panel" role="tabpanel" aria-labelledby="analysis-tab" className="process-layout">
           <nav className="steps-panel" aria-label="Последовательность этапов"><div className="steps-heading"><h3>Этапы процесса</h3><span>Работа / ожидание, мин</span></div><ol className="steps">{p.steps.map((s,i)=><li key={s.step_id}><button className={'step-button'+(selected===s.step_id?' selected':'')} aria-current={selected===s.step_id?'step':undefined} onClick={()=>setSelected(s.step_id)}><span className="step-index">{i+1}</span><span className="step-body"><strong>{s.name}</strong><span className="step-role">{s.role}</span><span className="step-times"><span>{fmt(s.processing_min)} / {fmt(s.waiting_min)} мин</span>{scenario.step_overrides.some(o=>o.step_id===s.step_id)&&<span className="edited-mark">В сценарии</span>}</span><span className="step-policy">{policies[s.automation_policy]}</span></span></button></li>)}</ol></nav>
-          {step&&rec&&<div className="step-detail">
+          {step&&ruleRec&&<div className="step-detail">
             <div className="detail-title"><div><p className="metadata">Этап {p.steps.indexOf(step)+1} · {step.step_id}</p><h3>{step.name}</h3></div><span className="policy-label">{policies[step.automation_policy]}</span></div>
             <section className="observation" aria-label="Исходные данные этапа">
               <div className="observation-heading"><h4>Что видно из данных</h4><span>Исходные данные · As-Is</span></div>
@@ -89,12 +108,21 @@ function App(){
                 <div><dt><CircleAlert size={16}/> Частота ошибок</dt><dd className={step.error_rate===undefined?'not-provided':''}>{step.error_rate===undefined?'Не указана':`${fmt(step.error_rate*100)} %`}<span>{step.error_rate===undefined?'нет данных в файле':'диагностический показатель'}</span></dd></div>
               </dl>
               <dl className="observation-context"><div><dt>Исполнитель</dt><dd>{step.role}</dd></div>{step.description&&<div><dt>Контекст</dt><dd>{step.description}</dd></div>}</dl>
-              <details className="analysis-signal"><summary>Полный сигнал анализа</summary><p>{rec.signal}</p></details>
+              <details className="analysis-signal"><summary>Полный сигнал анализа</summary><p>{ruleRec.signal}</p></details>
             </section>
-            <section className="recommendation"><div className="recommendation-heading"><div><h4>Рекомендация · {rec.source==='ollama'?'локальная AI':'правила'}</h4><h3>{technologies[rec.technology]}</h3></div><button className="button secondary" disabled={busy} onClick={()=>patch(step.step_id,rec.proposal)}>{override?'Применить заново':'Применить'}</button></div><p>{rec.rationale}</p><dl className="reasoning"><div><dt>Ограничение</dt><dd>{rec.limitation}</dd></div><div><dt>Гипотеза эффекта</dt><dd>{rec.effect_hypothesis}</dd></div></dl>
-              <div className="ai-toolbar"><button className="button secondary" disabled={busy} onClick={refineSelected}><Sparkles size={16}/>{aiBusy?'Анализируем…':'Уточнить локальной AI'}</button><span>Без API-ключа и оплаты токенов</span></div>
-              {aiNotice?.step_id===step.step_id&&<p className={'ai-notice '+(aiNotice.source==='rules'?'fallback':'')} role="status">{aiNotice.message}</p>}
-              {rec.source==='ollama'&&rec.evidence_fields&&<p className="ai-evidence">Поля, на которые ссылается модель: {rec.evidence_fields.join(', ')}.</p>}
+            <section className="recommendation" aria-label="Выбор рекомендации">
+              <div className="recommendation-options"><h4>Вариант рекомендации</h4><div className="source-switch" role="group" aria-label="Источник рекомендации">
+                <button aria-pressed={recommendationSource==='rules'} onClick={()=>setRecommendationSources(current=>({...current,[step.step_id]:'rules'}))}><Layers size={15}/> По правилам</button>
+                <button aria-pressed={recommendationSource==='llm'} onClick={()=>setRecommendationSources(current=>({...current,[step.step_id]:'llm'}))}><Sparkles size={15}/> LLM</button>
+              </div></div>
+              {rec?<div className="recommendation-result">
+                <div className="recommendation-heading"><h3>{technologies[rec.technology]}</h3><button className="button primary" disabled={busy} onClick={()=>update(applyRecommendation(scenario,rec.proposal))}>Применить вариант</button></div>
+                <p>{rec.rationale}</p><dl className="reasoning"><div><dt>Ограничение</dt><dd>{rec.limitation}</dd></div><div><dt>Гипотеза эффекта</dt><dd>{rec.effect_hypothesis}</dd></div></dl>
+                {recommendationSource==='llm'&&<div className="llm-result-actions"><span>Предложение готово к проверке</span><button className="text-button" disabled={busy} onClick={refineSelected}>Запросить снова</button></div>}
+              </div>:<div className="llm-empty"><span className="llm-symbol"><Sparkles size={23} strokeWidth={1.6}/></span><h3>Ещё один взгляд на этап</h3><p>LLM учтёт описание и ограничения этапа<br className="desktop-break"/> и предложит альтернативный вариант.</p><button className="button secondary" disabled={busy} onClick={refineSelected}><Sparkles size={16}/> Получить рекомендацию</button></div>}
+              {recommendationSource==='llm'&&aiBusyStep===step.step_id&&<p className="llm-progress" role="status"><LoaderCircle size={16} className="loading-spinner"/> Готовим рекомендацию. Это может занять до двух минут.</p>}
+              {recommendationSource==='llm'&&aiNotices[step.step_id]&&<p className="llm-feedback" role="status"><CircleAlert size={16}/><span>{aiNotices[step.step_id]}</span></p>}
+              <p className="recommendation-hint">Переключение меняет только просмотр. Выбранный вариант попадёт в сценарий после применения.</p>
             </section>
             <fieldset className="editor" disabled={busy}><legend>Ваши допущения To-Be</legend><p className="editor-caption">{override?'Изменения добавлены в сценарий. Пересчитайте, чтобы оценить эффект.':'Параметры пока не менялись. Примените рекомендацию или задайте изменения вручную.'}</p>
               <div className="editor-grid"><label>Технология<select value={override?.technology??'none'} onChange={e=>patch(step.step_id,{technology:e.target.value as Technology})}>{Object.entries(technologies).filter(([k])=>step.automation_policy!=='manual_only'||['manual','none'].includes(k)).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>Обоснование выбора<textarea value={override?.rationale??''} placeholder="Почему это решение подходит этапу" onChange={e=>patch(step.step_id,{rationale:e.target.value})}/></label></div>
@@ -127,7 +155,7 @@ function App(){
               ['Сокращение активного времени',comparison.delta.active_reduction_percent],['Сокращение цикла',comparison.delta.cycle_reduction_percent],
             ] as const).map(([label,value])=><div key={label}><dt>{label}</dt><dd className={value!==null&&value<0?'negative':''}>{fmt(value)}{value!==null?' %':''}</dd></div>)}</dl></div>
             <p className="calculation-note">Эффект — гипотеза. Внедрение, лицензии и сопровождение не учтены. Ожидание входит только в цикл; частота ошибок используется для анализа.</p>
-          </>:<div className="comparison-empty"><h3>Сценарий готов к расчёту</h3><p>Примите рекомендации, задайте параметры этапов или загрузите сценарий JSON.<br/>Затем нажмите «Пересчитать».</p><button className="button secondary" disabled={busy} onClick={()=>update({...analysis.suggested_scenario,comparison_context:scenario.comparison_context})}>Применить все рекомендации</button></div>}
+          </>:<div className="comparison-empty"><h3>Сценарий готов к расчёту</h3><p>Примите рекомендации, задайте параметры этапов или загрузите сценарий JSON.<br/>Затем нажмите «Пересчитать».</p><button className="button secondary" disabled={busy||selectedRecommendations.missingStepIds.length>0} onClick={()=>update({...analysis.suggested_scenario,step_overrides:selectedRecommendations.recommendations.map(r=>r.proposal),comparison_context:scenario.comparison_context})}>Применить выбранные рекомендации</button>{selectedRecommendations.missingStepIds.length>0&&<p className="field-note">Для {selectedRecommendations.missingStepIds.length} этапов ещё нет выбранного варианта LLM. Получите его или переключитесь на «По правилам».</p>}</div>}
         </div>}
         <fieldset className="comparison-context" disabled={busy}><legend>Единые условия сравнения</legend><div className="context-description"><p>Объём и ставка применяются к обеим версиям.</p>{((context?.monthly_volume??p.monthly_volume)!==p.monthly_volume||(context?.hourly_cost_rub??p.hourly_cost_rub)!==p.hourly_cost_rub)&&<strong>Используются сценарные условия</strong>}</div><label>Объём, экз./мес.<input type="number" min="1" step="1" value={context?.monthly_volume??p.monthly_volume} onChange={e=>update({...scenario,comparison_context:{...context,monthly_volume:Number(e.target.value)}})}/></label><label>Ставка, ₽/час<input type="number" min="0" step="any" value={context?.hourly_cost_rub??p.hourly_cost_rub} onChange={e=>update({...scenario,comparison_context:{...context,hourly_cost_rub:Number(e.target.value)}})}/></label><button className="text-button" onClick={()=>update({...scenario,comparison_context:undefined})}>Вернуть исходные</button></fieldset>
         <div className="action-bar"><span className="scenario-status">Этапов в сценарии: {scenario.step_overrides.length} из {p.steps.length}{dirty?' · есть изменения':''}</span><div className="actions"><button className="button quiet" disabled={busy} onClick={reset}><RotateCcw size={16}/> Сбросить</button><button className="button secondary" disabled={busy} onClick={()=>{const blob=new Blob([JSON.stringify(scenario,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='scenario_'+p.process_id+'.json';a.click();URL.revokeObjectURL(url)}}><Download size={16}/> Экспорт JSON</button><button className="button primary" disabled={busy} onClick={()=>compare()}>Пересчитать</button></div></div>
